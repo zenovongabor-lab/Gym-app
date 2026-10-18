@@ -1,0 +1,76 @@
+{
+  "version": 1,
+  "athlete": { "age": 15, "bodyWeightKgRange": "50-60", "trainingExperience": "3-6 months" },
+  "gym": {
+    "machineNumbersAreRealKg": true,
+    "dumbbellIncrementKg": 2,
+    "machineStackIncrementKg": null,
+    "note": "machineStackIncrementKg is unknown; make it a setting per machine (default 5)."
+  },
+  "progressionRules": {
+    "targetRepsInReserve": "2-3 good reps still possible at the end of each working set",
+    "ifBelowBottomOfRange": "reduce load by about 5-10% (or next practical increment)",
+    "ifAllSetsAtTopOfRangeComfortably": "increase by the smallest available increment next time",
+    "neverTestOneRepMax": true,
+    "neverTrainToFailure": true,
+    "restSeconds": { "compound": 120, "smaller": [60, 120] }
+  },
+  "schedule": [
+    { "day": "Monday", "workout": "A" },
+    { "day": "Wednesday", "workout": "B" },
+    { "day": "Friday", "workout": "C" },
+    { "day": "Other days", "workout": "RECOVERY" }
+  ],
+  "workouts": {
+    "A": {
+      "title": "Workout A — chest, back, legs, shoulders, core",
+      "intro": "Warm up for 5–10 minutes, then do 1–2 light practice sets before your first two exercises.",
+      "note": "Adjustment rule: if 65 kg on the chest press does not allow 8 controlled reps with 2–3 reps left, reduce it. If it feels easy for all 12 reps, increase slightly next time.",
+      "exercises": [
+        { "id": "chest_press_a", "name": "Chest press machine", "image": "chest_press", "sets": 3, "repMin": 8, "repMax": 12, "equipment": "machine", "testWeightKg": [65, 65], "cue": "Shoulders stay against the pad; lower with control; stop if pain occurs." },
+        { "id": "lat_pulldown", "name": "Lat pulldown", "image": "lat_pulldown", "sets": 3, "repMin": 8, "repMax": 12, "equipment": "machine", "testWeightKg": [55, 60], "cue": "Pull toward upper chest without swinging or leaning far back." },
+        { "id": "goblet_squat", "name": "Goblet squat", "image": "goblet", "sets": 3, "repMin": 8, "repMax": 12, "equipment": "dumbbell", "perHand": false, "testWeightKg": [14, 16], "cue": "Keep feet planted, knees tracking with toes, and use a comfortable depth." },
+        { "id": "lateral_raise", "name": "Dumbbell lateral raise", "image": "lateral_raise", "sets": 2, "repMin": 12, "repMax": 15, "equipment": "dumbbell", "perHand": true, "testWeightKg": [4, 6], "cue": "Raise only to a comfortable height; avoid shrugging or swinging." },
+        { "id": "dead_bug", "name": "Dead bug", "image": "dead_bug", "sets": 2, "repMin": 8, "repMax": 12, "perSide": true, "equipment": "bodyweight", "cue": "Keep lower back gently supported; move slowly." }
+      ]
+    },
+    "B": {
+      "title": "Workout B — back, chest, hinge, arms",
+      "intro": "Take 1–2 minutes between smaller exercises and around 2 minutes after demanding compound movements. Rest longer if you need to keep good form.",
+      "note": "You have not tried dumbbell bench press yet. Start with the lower suggested incline-press load and ask a gym instructor to show you how to get the dumbbells into position safely.",
+      "exercises": [
+        { "id": "seated_row", "name": "Seated cable row", "image": "seated_row", "sets": 3, "repMin": 8, "repMax": 12, "equipment": "machine", "testWeightKg": [55, 60], "cue": "Keep torso steady; pull elbows back without jerking." },
+        { "id": "incline_db_press", "name": "Incline dumbbell press", "image": "incline_press", "sets": 3, "repMin": 8, "repMax": 12, "equipment": "dumbbell", "perHand": true, "testWeightKg": [10, 12], "cue": "Start with 10 kg if unfamiliar; use a spotter or safe setup, and control the lowering." },
+        { "id": "romanian_deadlift", "name": "Romanian deadlift", "image": "rdl", "sets": 2, "repMin": 8, "repMax": 10, "equipment": "dumbbell", "perHand": false, "testWeightKg": [20, 24], "totalForBothDumbbells": true, "cue": "Learn the hip hinge with a coach; keep the weight close and spine neutral." },
+        { "id": "biceps_curl", "name": "Dumbbell biceps curl", "image": "curl", "sets": 2, "repMin": 8, "repMax": 12, "equipment": "dumbbell", "perHand": true, "testWeightKg": [8, 10], "cue": "No swinging. Do not assume your 10 kg dumbbells are right for curls." },
+        { "id": "triceps_pushdown", "name": "Cable triceps pushdown", "image": "pushdown", "sets": 2, "repMin": 10, "repMax": 15, "equipment": "machine", "testWeightKg": [15, 20], "cue": "Keep elbows near your sides; move only your forearms." }
+      ]
+    },
+    "C": {
+      "title": "Workout C — legs, back, chest, shoulders, core",
+      "intro": "Keep the session controlled. Do not train through joint pain, dizziness, or unusual back pain.",
+      "note": null,
+      "exercises": [
+        { "id": "leg_press", "name": "Leg press", "image": "leg_press", "sets": 3, "repMin": 10, "repMax": 12, "equipment": "machine", "testWeightKg": [90, 100], "cue": "Use a comfortable depth; keep hips and lower back supported; never lock knees forcefully." },
+        { "id": "pull_up", "name": "Pull-up", "image": "pullup", "sets": 3, "repMin": 6, "repMax": 10, "equipment": "bodyweight", "testWeightText": "Body weight, or the least assistance that allows clean reps", "trackAssistanceKg": true, "currentMaxCleanReps": "6-7", "cue": "Start from a full hang, chin over the bar, no kicking or swinging; stop each set 1–2 reps before your limit." },
+        { "id": "chest_press_c", "name": "Chest press machine", "image": "chest_press", "sets": 3, "repMin": 8, "repMax": 12, "equipment": "machine", "testWeightKg": [60, 60], "cue": "Use a slightly easier load than Monday; smooth repetitions." },
+        { "id": "leg_curl", "name": "Seated leg curl", "image": "leg_curl", "sets": 2, "repMin": 10, "repMax": 15, "equipment": "machine", "testWeightKg": [20, 25], "cue": "Adjust the pad and move without bouncing." },
+        { "id": "shoulder_press", "name": "Dumbbell shoulder press", "image": "shoulder_press", "sets": 2, "repMin": 8, "repMax": 12, "equipment": "dumbbell", "perHand": true, "testWeightKg": [8, 10], "cue": "Use a stable seated position; stop if shoulders hurt." },
+        { "id": "side_plank", "name": "Side plank", "image": "side_plank", "sets": 2, "timeBased": true, "secMin": 20, "secMax": 40, "perSide": true, "equipment": "bodyweight", "cue": "Keep shoulders, hips and ankles aligned; shorten the hold if form breaks." }
+      ]
+    },
+    "RECOVERY": {
+      "title": "Recovery & mobility (other days)",
+      "intro": "Keep everything gentle: a mild stretch, never sharp pain. Stop if you feel pain, dizziness, or unusual symptoms.",
+      "exercises": [
+        { "id": "cat_cow", "name": "Cat–cow", "image": "cat_cow", "rounds": "1-2", "duration": "8 slow breaths", "cue": "Move with your breathing; round and arch only as far as feels comfortable." },
+        { "id": "hip_flexor", "name": "Half-kneeling hip flexor stretch", "image": "hip_flexor", "rounds": "1-2", "durationSec": 30, "perSide": true, "cue": "Stay tall, tuck the tailbone slightly and shift forward until you feel a gentle stretch at the front of the hip. Use a cushion under the knee." },
+        { "id": "hamstring", "name": "Seated hamstring stretch", "image": "hamstring", "rounds": "1-2", "durationSec": 30, "perSide": true, "cue": "Sit tall and hinge forward from the hips; a slight knee bend is fine. Stop at a mild stretch, never pain." },
+        { "id": "childs_pose", "name": "Child’s pose", "image": "childs_pose", "rounds": "1-2", "durationSec": [30, 45], "cue": "Sit back toward your heels with long arms and relaxed shoulders. Breathe slowly and come out gently." },
+        { "id": "calf_wall", "name": "Calf stretch at the wall", "image": "calf_wall", "rounds": "1-2", "durationSec": 30, "perSide": true, "cue": "Keep the back heel down and the back leg straight; lean until you feel a mild stretch in the calf." },
+        { "id": "easy_walk", "name": "Easy walk", "image": "walk", "rounds": "1", "durationMin": [20, 30], "cue": "A relaxed pace where you can talk comfortably; let your arms swing naturally." }
+      ]
+    }
+  },
+  "imageNotes": "Each exercise has assets/poses/<image>_start.png and <image>_end.png (640x512, illustrated)."
+}

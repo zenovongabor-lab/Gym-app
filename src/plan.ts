@@ -113,3 +113,20 @@ export function testWeightText(ex: Exercise): string | null {
   else if (ex.equipment === 'dumbbell') suffix = ' (one dumbbell)'
   return `${range(a, b, ' kg')}${suffix}`
 }
+
+export interface ExerciseRef {
+  ex: Exercise
+  workout: WorkoutKey
+}
+
+/** Every exercise by id, with the workout it belongs to. */
+export const exercisesById: Map<string, ExerciseRef> = new Map(
+  WORKOUT_KEYS.flatMap((w) => plan.workouts[w].exercises.map((ex) => [ex.id, { ex, workout: w }] as const)),
+)
+
+export function formatDate(d: Date | number, long = false): string {
+  return new Date(d).toLocaleDateString(
+    undefined,
+    long ? { weekday: 'long', day: 'numeric', month: 'long' } : { day: 'numeric', month: 'short' },
+  )
+}

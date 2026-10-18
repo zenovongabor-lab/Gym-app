@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Today } from './screens/Today'
 import { PlanScreen } from './screens/PlanScreen'
 import { SessionScreen } from './screens/SessionScreen'
+import { RestTimerProvider } from './components/RestTimer'
 
 type Route = { name: 'today' } | { name: 'plan' } | { name: 'session'; id: number }
 
@@ -24,7 +25,7 @@ export function App() {
   }, [])
 
   return (
-    <>
+    <RestTimerProvider>
       {route.name === 'today' && <Today />}
       {route.name === 'plan' && <PlanScreen />}
       {route.name === 'session' && <SessionScreen key={route.id} sessionId={route.id} />}
@@ -32,6 +33,6 @@ export function App() {
         <a href="#/today" className={route.name !== 'plan' ? 'active' : ''}>Today</a>
         <a href="#/plan" className={route.name === 'plan' ? 'active' : ''}>Plan</a>
       </nav>
-    </>
+    </RestTimerProvider>
   )
 }

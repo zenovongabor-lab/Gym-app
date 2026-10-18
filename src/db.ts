@@ -47,11 +47,17 @@ export interface PainFlag {
   createdAt: number
 }
 
+export interface Pref {
+  key: string // e.g. "rest:<exerciseId>"
+  value: number
+}
+
 class TrainingDB extends Dexie {
   sessions!: EntityTable<Session, 'id'>
   sets!: EntityTable<SetLog, 'id'>
   checks!: EntityTable<CheckLog, 'id'>
   flags!: EntityTable<PainFlag, 'id'>
+  prefs!: EntityTable<Pref, 'key'>
 
   constructor() {
     super('training-app')
@@ -61,6 +67,7 @@ class TrainingDB extends Dexie {
       checks: '++id, sessionId, [sessionId+exerciseId]',
       flags: '++id, sessionId, exerciseId, [sessionId+exerciseId]',
     })
+    this.version(2).stores({ prefs: 'key' })
   }
 }
 

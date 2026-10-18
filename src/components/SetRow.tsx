@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { db, type Effort, type SetLog } from '../db'
 import { hasWeight, weightUnit, type Exercise } from '../plan'
+import { useStartRest } from './RestTimer'
+import { HoldTimer } from './HoldTimer'
 
-const EFFORTS: { key: Effort; label: string; hint: string }[] = [
-  { key: 'easy', label: 'Easy', hint: '4+ reps left' },
-  { key: 'right', label: 'Right', hint: '2–3 reps left' },
-  { key: 'hard', label: 'Very hard', hint: '0–1 reps left' },
+const EFFORTS: { key: Effort; label: string; hint: string; holdHint: string }[] = [
+  { key: 'easy', label: 'Easy', hint: '4+ reps left', holdHint: 'could hold a lot longer' },
+  { key: 'right', label: 'Right', hint: '2–3 reps left', holdHint: 'a little left' },
+  { key: 'hard', label: 'Very hard', hint: '0–1 reps left', holdHint: 'nothing left' },
 ]
 
 interface Props {
@@ -48,12 +50,13 @@ function draftFrom(log?: SetLog): Draft {
 export function SetRow({ ex, sessionId, setIndex, log, prevLog, suggestedWeight }: Props) {
   const [draft, setDraft] = useState<Draft>(() => draftFrom(log))
   const [dirty, setDirty] = useState(false)
+  const startRest = useStartRest()
   const update = (patch: Partial<Draft>) => {
     setDraft((d) => ({ ...d, ...patch }))
     setDirty(true)
   }
 
-  const unit = ex.timeBased ? 's' : 'reps'
+  const unit = ex.timeBased ? 'seconds' : 'reps'
   const weightShown = draft.weight ?? str(suggestedWeight)
   const valueOk = draft.split ? num(draft.left) != null && num(draft.right) != null : num(draft.value) != null
   const weightOk = !hasWeight(ex) || num(weightShown) != null
@@ -66,6 +69,8 @@ export function SetRow({ ex, sessionId, setIndex, log, prevLog, suggestedWeight 
   }
 
   async function save() {
+    // Only a newly logged set starts the rest timer, not an edit.
+    if (!log) startRest(ex)
     const record: Omit<SetLog, 'id'> = {
       sessionId,
       exerciseId: ex.id,
@@ -133,6 +138,19 @@ export function SetRow({ ex, sessionId, setIndex, log, prevLog, suggestedWeight 
         )}
       </div>
 
+      {ex.timeBased && (
+        <div className="holds">
+          {draft.split ? (
+            <>
+              <HoldTimer label="Time left side" min={ex.secMin!} max={ex.secMax!} onStop={(s) => update({ left: String(s) })} />
+              <HoldTimer label="Time right side" min={ex.secMin!} max={ex.secMax!} onStop={(s) => update({ right: String(s) })} />
+            </>
+          ) : (
+            <HoldTimer label="Time the hold" min={ex.secMin!} max={ex.secMax!} onStop={(s) => update({ value: String(s) })} />
+          )}
+        </div>
+      )}
+
       {ex.perSide && (
         <label className="check-inline">
           <input type="checkbox" checked={draft.split} onChange={(e) => update({ split: e.target.checked })} />
@@ -149,7 +167,7 @@ export function SetRow({ ex, sessionId, setIndex, log, prevLog, suggestedWeight 
             onClick={() => update({ effort: e.key })}
           >
             <strong>{e.label}</strong>
-            <small>{e.hint}</small>
+            <small>{ex.timeBased ? e.holdHint : e.hint}</small>
           </button>
         ))}
       </div>

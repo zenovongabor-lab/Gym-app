@@ -1,9 +1,11 @@
+import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db } from '../db'
 import { WORKOUT_COLORS, formatDate, plan, workoutLabel } from '../plan'
 import { describeSet } from '../stats'
 
 export function HistoryDetail({ sessionId }: { sessionId: number }) {
+  const [confirming, setConfirming] = useState(false)
   const data = useLiveQuery(async () => {
     const session = await db.sessions.get(sessionId)
     if (!session) return null
@@ -28,7 +30,6 @@ export function HistoryDetail({ sessionId }: { sessionId: number }) {
   const workout = plan.workouts[session.workout]
 
   async function remove() {
-    if (!confirm('Delete this session and all its sets? This cannot be undone.')) return
     await db.transaction('rw', [db.sessions, db.sets, db.checks, db.flags], async () => {
       await db.sets.where('sessionId').equals(sessionId).delete()
       await db.checks.where('sessionId').equals(sessionId).delete()
@@ -76,10 +77,20 @@ export function HistoryDetail({ sessionId }: { sessionId: number }) {
         )
       })}
 
-      <div className="row-buttons spread">
-        <button className="btn btn-ghost btn-danger" onClick={remove}>Delete session</button>
-        <a className="btn" href={`#/session/${session.id}`}>Edit sets</a>
-      </div>
+      {confirming ? (
+        <div className="card confirm-box" role="alertdialog" aria-label="Delete this session?">
+          <p><strong>Delete this session and all its sets?</strong> This can't be undone.</p>
+          <div className="row-buttons">
+            <button className="btn" onClick={() => setConfirming(false)}>Keep it</button>
+            <button className="btn btn-warn" onClick={remove}>Delete</button>
+          </div>
+        </div>
+      ) : (
+        <div className="row-buttons spread">
+          <button className="btn btn-ghost btn-danger" onClick={() => setConfirming(true)}>Delete session</button>
+          <a className="btn" href={`#/session/${session.id}`}>Edit sets</a>
+        </div>
+      )}
     </main>
   )
 }

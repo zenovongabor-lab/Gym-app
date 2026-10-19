@@ -12,7 +12,11 @@ npm install
 npm run dev        # http://localhost:5173 (use a phone-sized viewport)
 npm run build      # typecheck + production build with service worker
 npm run preview    # serve the build, installable and offline-capable
+npm run build:artifact  # one self-contained HTML file: dist-artifact/training-app.html
 ```
+
+The `build:artifact` file has every picture inlined and makes no network requests. It has no
+service worker, so it does not work offline; use the normal build for that.
 
 ## Built so far (build order steps 1–4)
 

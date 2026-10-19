@@ -10,15 +10,17 @@
   --warn: #B4462B;
   --warn-bg: #FDEDE8;
   --accent: var(--navy);
+  --series-b: #2563C9; /* Workout B's chart line; lighter in dark mode to keep 3:1 contrast */
   --radius: 14px;
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   line-height: 1.45;
   -webkit-text-size-adjust: 100%;
 }
 
+/* Dark palette: follows the system setting unless a light theme is chosen explicitly. */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0B1322;
     --surface: #15213A;
     --text: #EEF1F7;
@@ -27,7 +29,21 @@
     --pose-bg: #22314F;
     --warn: #FF9A7A;
     --warn-bg: #3A1E1A;
+    --series-b: #5B8DEF;
+    color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+    --bg: #0B1322;
+    --surface: #15213A;
+    --text: #EEF1F7;
+    --muted: #9AA6BD;
+    --border: #2A3854;
+    --pose-bg: #22314F;
+    --warn: #FF9A7A;
+    --warn-bg: #3A1E1A;
+    --series-b: #5B8DEF;
+    color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -310,10 +326,7 @@ select {
   width: 100%;
 }
 .chart-card { margin-top: 12px; --series: var(--accent); }
-@media (prefers-color-scheme: dark) {
-  /* Workout B's blue is below 3:1 on the dark surface; use a lighter step for the line. */
-  .series-B { --series: #5B8DEF; }
-}
+.series-B { --series: var(--series-b); }
 .chart { margin: 0 0 16px; }
 .chart figcaption { font-weight: 700; margin-bottom: 4px; }
 .chart-wrap { position: relative; touch-action: pan-y; user-select: none; }
@@ -350,3 +363,4 @@ select {
 .pb-value { display: flex; flex-direction: column; align-items: flex-end; text-align: right; }
 .pb-value .muted { font-size: .8rem; }
 .tabbar a { font-size: .95rem; }
+.confirm-box { border-color: var(--warn); }

@@ -30,12 +30,13 @@ export class NoteTracker {
   private nextId = 1;
   private o: Required<TrackerOptions>;
   private lastSound = 0;
+  private created: { midi: number; t: number }[] = [];
 
   constructor(opts: TrackerOptions, private emit: (e: TranscriptionEvent) => void) {
     this.o = { onsetFrames: 2, releaseFrames: 3, minNoteSec: 0.07, gainDb: 0, ...opts };
   }
 
-  reset() { this.cand.clear(); this.act.clear(); this.onsets = []; this.lastSound = 0; }
+  reset() { this.cand.clear(); this.act.clear(); this.onsets = []; this.lastSound = 0; this.created = []; }
 
   get active() { return this.act; }
 
@@ -131,6 +132,8 @@ export class NoteTracker {
       velocity, frames: c.count, hist: [{ t, amp: d.amp }], eHist: [], handledOnset: on ?? -1,
     };
     this.act.set(d.midi, a);
+    this.created.push({ midi: d.midi, t: start });
+    if (this.created.length > 16) this.created.shift();
     this.emit({ type: 'noteOn', id: a.id, midi: a.midi, velocity, time: start });
   }
 
@@ -138,6 +141,8 @@ export class NoteTracker {
     if (a.eHist.length < 4) return;
     const on = this.onsets.find((x) => x > a.start + 0.1 && x > a.handledOnset + 0.06 && x >= t - 0.12 && x <= t);
     if (on === undefined) return;
+    // an octave / twelfth struck *above* this note adds energy to its upper partials without re-striking it
+    if (this.created.some((c) => Math.abs(c.t - on) < 0.15 && [12, 19, 24, 28].includes(c.midi - a.midi))) return;
     // short-window energy of this note's partials just before the onset vs. now
     let before = 0;
     for (const h of a.eHist) if (h.t <= on + 0.001) before = h.e;

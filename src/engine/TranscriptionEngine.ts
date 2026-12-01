@@ -95,17 +95,21 @@ export class TranscriptionEngine {
     }
   }
 
-  /** Begin a new take: time restarts at 0 for the next sample pushed. */
-  reset() {
+  /**
+   * Begin a new take. Time 0 is `originFrame` (absolute sample index of the stream; defaults to "now").
+   * The audio ring buffer is kept, so notes sounding right when Record is pressed are still caught.
+   */
+  reset(originFrame?: number) {
     this.tracker.reset();
-    this.origin = this.samples;
-    this.filled = 0; this.writePos = 0; this.hopAcc = 0; this.ring.fill(0);
-    this.hopDb = []; this.recentMaxDb = -120; this.soundEnd = 0; this.silentHops = 0; this.lastOnset = -1;
+    this.origin = originFrame ?? this.samples;
+    this.soundEnd = 0; this.lastOnset = -1;
   }
 
   flush() { this.tracker.flush(this.currentTime); }
 
-  push(chunk: Float32Array) {
+  /** @param startFrame absolute stream index of chunk[0] (keeps the clock locked to the audio device) */
+  push(chunk: Float32Array, startFrame?: number) {
+    if (startFrame !== undefined) this.samples = startFrame;
     const n = this.ring.length;
     for (let i = 0; i < chunk.length; i++) {
       this.ring[this.writePos] = chunk[i];
@@ -127,6 +131,7 @@ export class TranscriptionEngine {
     this.frame.set(this.ring.subarray(0, start), n - start);
 
     const t = this.currentTime;
+    if (t < 0) return; // before the take began
     const hopStart = t - HOP_SIZE / this.sr;
 
     // --- short-term energy & onset detection (pre-emphasised so bright attacks dominate)

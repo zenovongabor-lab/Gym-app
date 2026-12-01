@@ -1,0 +1,23 @@
+import { create } from 'zustand';
+import { DEFAULT_SETTINGS, type EngineSettings } from '../engine/events';
+
+export type ChannelMode = 'mix' | 'left' | 'right';
+
+interface AudioState {
+  status: 'off' | 'starting' | 'listening' | 'error';
+  error: string | null;
+  devices: { id: string; label: string }[];
+  deviceId: string;
+  channels: number;
+  channelMode: ChannelMode;
+  sampleRate: number;
+  settings: EngineSettings;
+  latencyMs: number;
+  set(p: Partial<Omit<AudioState, 'set'>>): void;
+}
+
+export const useAudio = create<AudioState>((set) => ({
+  status: 'off', error: null, devices: [], deviceId: '', channels: 0, channelMode: 'mix', sampleRate: 0,
+  settings: DEFAULT_SETTINGS, latencyMs: 0,
+  set: (p) => set(p),
+}));

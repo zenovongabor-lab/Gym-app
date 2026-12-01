@@ -1,0 +1,47 @@
+/// <reference lib="webworker" />
+import { TranscriptionEngine } from './TranscriptionEngine';
+import type { AudioChunk, FromWorker, ToWorker } from './protocol';
+import type { TranscriptionEvent } from './events';
+
+let engine: TranscriptionEngine | null = null;
+const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
+
+self.onmessage = (ev: MessageEvent<ToWorker>) => {
+  const m = ev.data;
+  switch (m.type) {
+    case 'init': {
+      engine = new TranscriptionEngine(m.sampleRate, (event: TranscriptionEvent) => post({ type: 'event', event }), m.settings);
+      // audio arrives straight from the AudioWorklet, never touching the main thread
+      m.port.onmessage = (e: MessageEvent<AudioChunk>) => engine?.push(e.data.d, e.data.s);
+      post({ type: 'ready' });
+      break;
+    }
+    case 'configure': engine?.configure(m.settings); break;
+    case 'reset': engine?.reset(m.originFrame); break;
+    case 'flush': engine?.flush(); post({ type: 'flushed' }); break;
+    case 'analyzeFile': {
+      const out: { midi: number; start: number; end: number; velocity: number }[] = [];
+      const open = new Map<number, { midi: number; start: number; velocity: number }>();
+      const eng = new TranscriptionEngine(m.sampleRate, (e) => {
+        if (e.type === 'noteOn') open.set(e.id, { midi: e.midi, start: e.time, velocity: e.velocity });
+        else if (e.type === 'noteUpdate') { const o = open.get(e.id); if (o) o.velocity = e.velocity; }
+        else if (e.type === 'noteOff') {
+          const o = open.get(e.id);
+          if (o && !e.discard) out.push({ ...o, end: e.time, velocity: e.velocity });
+          open.delete(e.id);
+        }
+      }, m.settings);
+      eng.reset(0);
+      const step = 16384;
+      for (let i = 0; i < m.samples.length; i += step) {
+        eng.push(m.samples.subarray(i, i + step), i);
+        if ((i / step) % 32 === 0) post({ type: 'fileProgress', jobId: m.jobId, progress: i / m.samples.length });
+      }
+      // let the tail ring out, then close everything
+      eng.push(new Float32Array(Math.round(m.sampleRate * 0.5)), m.samples.length);
+      eng.flush();
+      post({ type: 'fileResult', jobId: m.jobId, notes: out });
+      break;
+    }
+  }
+};

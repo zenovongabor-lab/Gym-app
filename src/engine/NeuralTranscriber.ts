@@ -77,7 +77,8 @@ export class LiveNeural {
     this.buf = new Float32Array(Math.round(sr * windowSec));
   }
 
-  reset(originFrame: number) { this.origin = originFrame; this.committedUntil = 0; }
+  private active = false;
+  reset(originFrame: number) { this.origin = originFrame; this.committedUntil = 0; this.active = true; this.sinceRun = 0; }
 
   push(chunk: Float32Array, startFrame: number) {
     const n = this.buf.length;
@@ -85,13 +86,14 @@ export class LiveNeural {
     else { this.buf.copyWithin(0, chunk.length); this.buf.set(chunk, n - chunk.length); }
     this.endFrame = startFrame + chunk.length;
     this.sinceRun += chunk.length;
-    if (this.sinceRun >= this.sr * 1.5) void this.run(false);
+    if (this.active && this.sinceRun >= this.sr * 1.5) void this.run(false);
   }
 
   private current: Promise<void> = Promise.resolve();
 
   /** @param final true when the take ended: waits for any running pass, then commits everything that is left. */
   async run(final: boolean): Promise<void> {
+    if (final) this.active = false; // take is over: stop scheduling background passes
     if (this.running) {
       if (!final) return;
       await this.current; // a pass is in flight: let it finish, then do the final one

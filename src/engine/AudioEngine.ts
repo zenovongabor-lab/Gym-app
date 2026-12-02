@@ -222,8 +222,16 @@ export class AudioEngine {
 
   private baseUrl(path: string) { return new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href; }
 
-  separate(pcm44k: Float32Array, onProgress: (p: number, stage: string) => void): Promise<{ vocals: Float32Array; instrumental: Float32Array; provider: string }> {
-    return new Promise((resolve, reject) => {
+  private async hasWebGpu(): Promise<boolean> {
+    try {
+      const gpu = (navigator as unknown as { gpu?: { requestAdapter(): Promise<unknown | null> } }).gpu;
+      if (!gpu) return false;
+      return !!(await Promise.race([gpu.requestAdapter(), new Promise<null>((r) => setTimeout(() => r(null), 3000))]));
+    } catch { return false; }
+  }
+
+  private runSeparation(pcm44k: Float32Array, provider: 'webgpu' | 'wasm', onProgress: (p: number, stage: string) => void) {
+    return new Promise<{ vocals: Float32Array; instrumental: Float32Array; provider: string }>((resolve, reject) => {
       const w = new Worker(new URL('./separation/separate.worker.ts', import.meta.url), { type: 'module' });
       w.onmessage = (e: MessageEvent) => {
         const m = e.data;
@@ -233,8 +241,16 @@ export class AudioEngine {
       };
       w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'Separation worker crashed')); };
       const copy = pcm44k.slice();
-      w.postMessage({ type: 'separate', pcm: copy, modelUrl: this.baseUrl('models/uvr/UVR-MDX-NET-Voc_FT.onnx'), ortBase: this.baseUrl('ort/') }, [copy.buffer]);
+      w.postMessage({ type: 'separate', pcm: copy, provider, modelUrl: this.baseUrl('models/uvr/UVR-MDX-NET-Voc_FT.onnx'), ortBase: this.baseUrl('ort/') }, [copy.buffer]);
     });
+  }
+
+  /** GPU when a real adapter answers, otherwise (or if the GPU path fails) the CPU build in a fresh worker. */
+  async separate(pcm44k: Float32Array, onProgress: (p: number, stage: string) => void) {
+    if (await this.hasWebGpu()) {
+      try { return await this.runSeparation(pcm44k, 'webgpu', onProgress); } catch (e) { console.warn('GPU separation failed, using CPU', e); }
+    }
+    return this.runSeparation(pcm44k, 'wasm', onProgress);
   }
 
   /** Neural transcription of a PCM buffer in a throw-away worker. Times are seconds from the start of `mono`. */

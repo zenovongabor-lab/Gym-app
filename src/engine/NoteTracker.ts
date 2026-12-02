@@ -33,7 +33,7 @@ export class NoteTracker {
   private created: { midi: number; t: number }[] = [];
 
   constructor(opts: TrackerOptions, private emit: (e: TranscriptionEvent) => void) {
-    this.o = { onsetFrames: 2, releaseFrames: 3, minNoteSec: 0.07, gainDb: 0, ...opts };
+    this.o = { onsetFrames: 2, releaseFrames: 3, minNoteSec: 0.14, gainDb: 0, ...opts };
   }
 
   reset() { this.cand.clear(); this.act.clear(); this.onsets = []; this.lastSound = 0; this.created = []; }
@@ -148,7 +148,7 @@ export class NoteTracker {
     for (const h of a.eHist) if (h.t <= on + 0.001) before = h.e;
     let now = 0;
     for (const h of a.eHist) if (h.t > on) now = Math.max(now, h.e);
-    if (before <= 0 || now < before * 2.4) return;
+    if (before <= 0 || now < before * 3.0) return;
     a.handledOnset = on;
     this.release(a, on);
     this.create(d, { firstT: t, count: 2, peakAmp: d.amp }, t);

@@ -77,6 +77,7 @@ in the same worker) can be dropped in behind the same `Detection[]` interface �
 * every single note C2–C7 detected with **no harmonic ghosts**; triads, 7ths, 4-voice voicings, bass+chord layers exact on isolated frames
 * fast 8th-note melody @150 BPM: 13/13 notes, 0 spurious; arpeggios with re-struck pitches: 6/7; repeated same-note strikes separated 4/4
 * random 1–5 note chords with 4× dynamic range: ~84 % note recall at ~98 % precision per frame
+* harsh benchmark (random pieces, dull mic, noise; `src/engine/benchmark.test.ts`) note-level F1: **0.91 dry · 0.85 small room (RT60 0.4 s) · 0.79 live room (RT60 0.9 s)**
 * end-to-end in headless Chromium with a fake microphone playing a chord/arpeggio WAV: Cmaj7 → Am → F → G7 → C arpeggio recognised live, 0 console errors
 
 ### Known limitations (honest list)
@@ -85,7 +86,7 @@ in the same worker) can be dropped in behind the same `Detection[]` interface �
 * Detection latency ≈ 100–200 ms (window + 2-frame hysteresis); notes are back-dated to their real onset.
 * Real instruments, reverb and room noise will lower accuracy versus the synthetic tests — use *Sensitivity*, *Noise gate* and the window size.
 * Tempo / time signature are heuristic estimates and are labelled with a confidence value.
-* Not yet tuned on a corpus of real piano recordings (MAESTRO-style benchmark) — see roadmap.
+* Not yet tuned on real piano recordings — the benchmark above is synthetic (real audio hosts were not reachable from the build sandbox). Treat the numbers as a regression guard, not a promise.
 
 ## Roadmap
 1. Benchmark against real piano recordings; tune thresholds; optional Basic Pitch (ONNX) detector for offline files.

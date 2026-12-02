@@ -107,7 +107,9 @@ export class LiveNeural {
     const startOffset = Math.max(0, this.origin - windowStartFrame); // skip audio before the take began
     const audio = this.buf.slice(startOffset);
     const winStartSec = (windowStartFrame + startOffset - this.origin) / this.sr;
+    const t0 = Date.now();
     const notes = await this.nn.transcribe(audio, this.sr);
+    console.log(`[AI] pass final=${final} audio=${(audio.length / this.sr).toFixed(1)}s winStart=${winStartSec.toFixed(1)} notes=${notes.length} took=${Date.now() - t0}ms committedUntil=${this.committedUntil.toFixed(1)} backend=${this.nn.backend}`);
     const winEndSec = (this.endFrame - this.origin) / this.sr;
     const limit = final ? Infinity : winEndSec - this.marginSec;
     for (const n of notes.sort((a, b) => a.start - b.start)) {

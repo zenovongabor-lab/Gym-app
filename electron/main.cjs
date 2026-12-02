@@ -13,7 +13,8 @@ function fatal(title, err) {
   try { dialog.showErrorBox('ChordLab — problem', text); } catch { /* ignore */ }
 }
 process.on('uncaughtException', (e) => fatal('Unexpected error', e));
-process.on('unhandledRejection', (e) => fatal('Unexpected error (promise)', e));
+// background failures (e.g. an update download) are logged, never shown as a popup
+process.on('unhandledRejection', (e) => log(`unhandledRejection ${e && e.stack ? e.stack : e}`));
 
 const DIST = path.join(__dirname, '..', 'dist');
 protocol.registerSchemesAsPrivileged([

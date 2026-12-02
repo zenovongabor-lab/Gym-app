@@ -72,6 +72,8 @@ function InputPanel({ onClose }: { onClose: () => void }) {
   const { devices, deviceId, channelMode, settings, status, error, channels, sampleRate, latencyMs } = useAudio();
   const ref = useRef<HTMLDivElement>(null);
   const [aiSens, setAiSens] = useState(audioEngine.aiSensitivity);
+  const [refine, setRefine] = useState(audioEngine.refine);
+  const [ghosts, setGhosts] = useState(audioEngine.ghosts);
   const removeVoice = useAudio((s) => s.removeVoice);
   const engine = useAudio((s) => s.engine);
   useEffect(() => {
@@ -110,6 +112,11 @@ function InputPanel({ onClose }: { onClose: () => void }) {
         </label>
       </div>
       <Slider label="AI Notes sensitivity" value={aiSens} min={0} max={1} step={0.05} onChange={(v) => { setAiSens(v); audioEngine.setAiSensitivity(v); }} format={(v) => (v < 0.35 ? 'strict — few false notes' : v > 0.75 ? 'detect everything — many false notes' : 'balanced')} />
+      <div className="rounded-md border border-line p-2.5 space-y-1.5">
+        <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={refine} onChange={(e) => { setRefine(e.target.checked); audioEngine.setCleanup(e.target.checked, ghosts); }} className="accent-[#ff4d5e]" /><span>Snap note starts to the real attack</span></label>
+        <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={ghosts} onChange={(e) => { setGhosts(e.target.checked); audioEngine.setCleanup(refine, e.target.checked); }} className="accent-[#ff4d5e]" /><span>Remove overtone ghost notes</span></label>
+        <div className="text-[10px] text-muted">Switch these off to compare. They only affect the general neural engine.</div>
+      </div>
       <Slider label="Live mode sensitivity" value={settings.sensitivity} min={0} max={1} step={0.05} onChange={(v) => set({ sensitivity: v })} format={(v) => (v < 0.35 ? 'strict' : v > 0.65 ? 'permissive' : 'balanced')} />
       <Slider label="Noise gate" value={settings.gateDb} min={-80} max={-30} step={1} onChange={(v) => set({ gateDb: v })} format={(v) => `${v} dBFS`} />
       <Slider label="Velocity trim" value={settings.gainDb} min={-12} max={12} step={1} onChange={(v) => set({ gainDb: v })} format={(v) => `${v > 0 ? '+' : ''}${v} dB`} />

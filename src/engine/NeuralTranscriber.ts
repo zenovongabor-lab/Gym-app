@@ -31,12 +31,12 @@ export function resampleTo22k(x: Float32Array, sr: number): Float32Array {
   return out;
 }
 
-export interface NeuralOptions { onset?: number; frame?: number; minLenFrames?: number; minAmp?: number; }
+export interface NeuralOptions { onset?: number; frame?: number; minLenFrames?: number; minAmp?: number; refine?: boolean; ghosts?: boolean; }
 
 /** 0 = strict (few false notes) … 1 = detect everything (many false notes). */
-export function neuralOptionsFor(sensitivity: number): Required<NeuralOptions> {
+export function neuralOptionsFor(sensitivity: number, refine = true, ghosts = true): Required<NeuralOptions> {
   const s = Math.max(0, Math.min(1, sensitivity));
-  return { onset: 0.7 - 0.5 * s, frame: 0.45 - 0.3 * s, minLenFrames: Math.round(10 - 5 * s), minAmp: 0.5 - 0.4 * s };
+  return { onset: 0.7 - 0.5 * s, frame: 0.45 - 0.3 * s, minLenFrames: Math.round(10 - 5 * s), minAmp: 0.5 - 0.4 * s, refine, ghosts };
 }
 
 export class NeuralTranscriber implements NoteTranscriber {
@@ -67,7 +67,8 @@ export class NeuralTranscriber implements NoteTranscriber {
       velocity: Math.max(1, Math.min(127, Math.round(28 + n.amplitude * 120))),
     }));
     // 1) put every start on the real attack in the audio, 2) drop overtones that were reported as notes
-    return suppressHarmonicGhosts(refineOnsets(raw, pcm, MODEL_SR));
+    const timed = (opts.refine ?? true) ? refineOnsets(raw, pcm, MODEL_SR) : raw;
+    return (opts.ghosts ?? true) ? suppressHarmonicGhosts(timed) : timed;
   }
 }
 

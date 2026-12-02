@@ -39,7 +39,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       } else live.setTranscriber(neural);
       break;
     }
-    case 'aiConfig': if (neural) neural.opts = neuralOptionsFor(m.sensitivity); break;
+    case 'aiConfig': if (neural) neural.opts = neuralOptionsFor(m.sensitivity, m.refine, m.ghosts); break;
     case 'setMode': mode = m.mode; if (mode === 'ai') void neural?.init().catch((e) => console.error('neural init failed', e)); break;
     case 'configure': engine?.configure(m.settings); if (m.settings.gateDb !== undefined) chords?.configure(m.settings.gateDb); break;
     case 'reset': engine?.reset(m.originFrame); chords?.reset(m.originFrame); live?.reset(m.originFrame); break;
@@ -48,7 +48,7 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       if (m.engine === 'ai') {
         void (async () => {
           const nn = new NeuralTranscriber(m.modelUrl);
-          const notes = await nn.transcribe(m.samples, m.sampleRate, neuralOptionsFor(m.aiSensitivity), (p) => post({ type: 'fileProgress', jobId: m.jobId, progress: p }));
+          const notes = await nn.transcribe(m.samples, m.sampleRate, neuralOptionsFor(m.aiSensitivity, m.refine, m.ghosts), (p) => post({ type: 'fileProgress', jobId: m.jobId, progress: p }));
           post({ type: 'fileResult', jobId: m.jobId, notes });
         })().catch((err) => { console.error(err); post({ type: 'fileResult', jobId: m.jobId, notes: [] }); });
         break;

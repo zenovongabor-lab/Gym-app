@@ -125,7 +125,7 @@ export class AudioEngine {
       this.node.connect(this.sink).connect(ctx.destination);
       this.stream.getAudioTracks()[0].addEventListener('ended', () => void this.stop());
       this.worker.postMessage({ type: 'setMode', mode: this.mode } satisfies ToWorker);
-      this.worker.postMessage({ type: 'aiConfig', sensitivity: this.aiSensitivity } satisfies ToWorker);
+      this.pushAiConfig();
       if (this.aiEngine === 'piano') this.setAiEngine('piano');
       this.events.emit('status', { state: 'listening' });
     }
@@ -149,7 +149,11 @@ export class AudioEngine {
   aiEngine: 'general' | 'piano' = 'general';
   setAiEngine(e: 'general' | 'piano') { this.aiEngine = e; this.post({ type: 'aiEngine', engine: e, modelUrl: this.baseUrl('models/piano/piano_note.onnx'), ortBase: this.baseUrl('ort/') }); }
   aiSensitivity = 0.65;
-  setAiSensitivity(v: number) { this.aiSensitivity = v; this.post({ type: 'aiConfig', sensitivity: v }); }
+  refine = true;
+  ghosts = true;
+  setAiSensitivity(v: number) { this.aiSensitivity = v; this.pushAiConfig(); }
+  setCleanup(refine: boolean, ghosts: boolean) { this.refine = refine; this.ghosts = ghosts; this.pushAiConfig(); }
+  private pushAiConfig() { this.post({ type: 'aiConfig', sensitivity: this.aiSensitivity, refine: this.refine, ghosts: this.ghosts }); }
 
   configure(s: Partial<EngineSettings>) {
     this.settings = { ...this.settings, ...s };
@@ -199,7 +203,7 @@ export class AudioEngine {
       worker.onmessage = (e: MessageEvent<FromWorker>) => { this.onWorker(e.data); if (e.data.type === 'fileResult') worker.terminate(); };
     }
     const jobId = ++this.jobId;
-    const msg: ToWorker = { type: 'analyzeFile', jobId, samples: mono, sampleRate: buf.sampleRate, settings: this.settings, engine, modelUrl: this.modelUrl(), aiSensitivity: this.aiSensitivity };
+    const msg: ToWorker = { type: 'analyzeFile', jobId, samples: mono, sampleRate: buf.sampleRate, settings: this.settings, engine, modelUrl: this.modelUrl(), aiSensitivity: this.aiSensitivity, refine: this.refine, ghosts: this.ghosts };
     worker.postMessage(msg, [mono.buffer]);
     return jobId;
   }
@@ -284,7 +288,7 @@ export class AudioEngine {
         if (m.type === 'fileResult') { w.terminate(); resolve(m.notes); }
       };
       const copy = mono.slice();
-      w.postMessage({ type: 'analyzeFile', jobId, samples: copy, sampleRate: sr, settings: this.settings, engine: 'ai', modelUrl: this.modelUrl(), aiSensitivity: this.aiSensitivity } satisfies ToWorker, [copy.buffer]);
+      w.postMessage({ type: 'analyzeFile', jobId, samples: copy, sampleRate: sr, settings: this.settings, engine: 'ai', modelUrl: this.modelUrl(), aiSensitivity: this.aiSensitivity, refine: this.refine, ghosts: this.ghosts } satisfies ToWorker, [copy.buffer]);
     });
   }
 

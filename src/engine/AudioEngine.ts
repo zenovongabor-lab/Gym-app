@@ -125,6 +125,7 @@ export class AudioEngine {
       this.node.connect(this.sink).connect(ctx.destination);
       this.stream.getAudioTracks()[0].addEventListener('ended', () => void this.stop());
       this.worker.postMessage({ type: 'setMode', mode: this.mode } satisfies ToWorker);
+      this.worker.postMessage({ type: 'aiConfig', sensitivity: this.aiSensitivity } satisfies ToWorker);
       this.events.emit('status', { state: 'listening' });
     }
   }
@@ -143,6 +144,9 @@ export class AudioEngine {
     this.channelMode = mode;
     this.node?.port.postMessage({ type: 'mode', mode });
   }
+
+  aiSensitivity = 0.65;
+  setAiSensitivity(v: number) { this.aiSensitivity = v; this.post({ type: 'aiConfig', sensitivity: v }); }
 
   configure(s: Partial<EngineSettings>) {
     this.settings = { ...this.settings, ...s };
@@ -192,7 +196,7 @@ export class AudioEngine {
       worker.onmessage = (e: MessageEvent<FromWorker>) => { this.onWorker(e.data); if (e.data.type === 'fileResult') worker.terminate(); };
     }
     const jobId = ++this.jobId;
-    const msg: ToWorker = { type: 'analyzeFile', jobId, samples: mono, sampleRate: buf.sampleRate, settings: this.settings, engine, modelUrl: this.modelUrl() };
+    const msg: ToWorker = { type: 'analyzeFile', jobId, samples: mono, sampleRate: buf.sampleRate, settings: this.settings, engine, modelUrl: this.modelUrl(), aiSensitivity: this.aiSensitivity };
     worker.postMessage(msg, [mono.buffer]);
     return jobId;
   }

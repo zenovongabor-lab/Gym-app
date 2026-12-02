@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useProject } from '../store/project';
 import { useTransport } from '../store/transport';
 import { analyseProgression, detectKey, detectScale, estimateTempo, estimateTimeSignature } from '../music/Analysis';
-import { setTempo } from '../app/studio';
+import { playChord, playProgression, setTempo, stopProgression } from '../app/studio';
 import { IconButton, Label } from './ui';
 
 /** Key / scale / tempo / meter / progression. Computed off the committed notes, debounced so recording stays smooth. */
@@ -64,14 +64,14 @@ export function AnalysisPanel() {
         <div className="text-[10px] text-muted">{a.meter ? `confidence ${pct(a.meter.confidence)}` : 'needs more bars'}</div>
       </div>
       <div className="flex-1 min-w-[260px]">
-        <Label>Progression</Label>
+        <div className="flex items-center gap-2"><Label>Progression</Label>{a.prog.length > 0 && (<><IconButton className="!h-6 !text-[10px]" onClick={() => playProgression(a.prog.map((p) => ({ name: p.chord.name, beats: p.end - p.start })), bpm)}>▶ Play progression</IconButton><IconButton className="!h-6 !text-[10px]" onClick={stopProgression}>■</IconButton></>)}<span className="text-[10px] text-muted">click a chord to hear it</span></div>
         <div className="flex gap-1.5 mt-0.5 flex-wrap" data-testid="progression">
           {a.prog.length === 0 && <span className="text-muted text-[12px] leading-6">—</span>}
           {a.prog.slice(0, 24).map((p, i) => (
-            <div key={i} className="rounded-md border border-line bg-black/30 px-2 py-0.5 text-center">
+            <button key={i} onClick={() => playChord(p.chord.name)} title="Click to hear this chord" className="rounded-md border border-line bg-black/30 hover:border-accent/60 px-2 py-0.5 text-center">
               <div className="text-[13px] font-semibold leading-4">{p.chord.name}</div>
               {p.roman && <div className="text-[10px] text-accent leading-3">{p.roman}</div>}
-            </div>
+            </button>
           ))}
           {a.prog.length > 24 && <span className="text-muted text-[11px] self-center">+{a.prog.length - 24} more</span>}
         </div>

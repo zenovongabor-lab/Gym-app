@@ -4,7 +4,7 @@ import { useTransport } from '../store/transport';
 import { useAudio } from '../store/audio';
 import { IconButton } from './ui';
 import { formatClock } from '../lib/music';
-import { flashMessage } from '../app/studio';
+import { flashMessage, playChord, playProgression, stopProgression } from '../app/studio';
 
 /** Song mode: live chord + a scrolling chord timeline (for full mixes like Spotify tracks). */
 export function SongView() {
@@ -29,6 +29,8 @@ export function SongView() {
           {source === 'display' ? 'Capturing shared audio — you still hear it on your headphones.' : 'Using microphone input.'}
         </div>
         <div className="flex-1" />
+        <IconButton disabled={!segments.length} onClick={() => playProgression(segments.map((sg) => ({ name: sg.name, beats: Math.max(1, (sg.end - sg.start) / 0.5) * 0.5 * 2 })), 120)}>▶ Play chords</IconButton>
+        <IconButton onClick={stopProgression}>■</IconButton>
         <IconButton disabled={!segments.length} onClick={() => { void navigator.clipboard?.writeText(text); flashMessage('Chord list copied.'); }}>Copy chord list</IconButton>
       </div>
       <div ref={scroller} className="flex-1 min-h-0 overflow-x-auto overflow-y-hidden border-t border-line relative">
@@ -37,11 +39,11 @@ export function SongView() {
             <div key={i} className="absolute top-0 bottom-0 border-l border-line/60 text-[10px] text-muted pl-1 pt-1" style={{ left: i * 5 * PX }}>{formatClock(i * 5)}</div>
           ))}
           {segments.map((sg, i) => (
-            <div key={i} className="absolute top-10 h-[84px] rounded-lg bg-accent/20 border border-accent/50 px-2 py-1 overflow-hidden"
+            <button key={i} onClick={() => playChord(sg.name)} className="absolute top-10 h-[84px] rounded-lg bg-accent/20 hover:bg-accent/30 border border-accent/50 px-2 py-1 overflow-hidden text-left"
               style={{ left: sg.start * PX, width: Math.max(34, (sg.end - sg.start) * PX - 3) }}>
               <div className="text-[18px] font-semibold">{sg.name}</div>
               <div className="text-[10px] text-muted">{formatClock(sg.start)}</div>
-            </div>
+            </button>
           ))}
           {status === 'recording' && <div className="absolute top-0 bottom-0 w-px bg-accent" style={{ left: time * PX }} />}
         </div>

@@ -28,11 +28,18 @@ export function resampleTo22k(x: Float32Array, sr: number): Float32Array {
   return out;
 }
 
-export interface NeuralOptions { onset?: number; frame?: number; minLenFrames?: number; }
+export interface NeuralOptions { onset?: number; frame?: number; minLenFrames?: number; minAmp?: number; }
+
+/** 0 = strict (few false notes) … 1 = detect everything (many false notes). */
+export function neuralOptionsFor(sensitivity: number): Required<NeuralOptions> {
+  const s = Math.max(0, Math.min(1, sensitivity));
+  return { onset: 0.7 - 0.5 * s, frame: 0.45 - 0.3 * s, minLenFrames: Math.round(10 - 5 * s), minAmp: 0.5 - 0.4 * s };
+}
 
 export class NeuralTranscriber {
   private bp: BasicPitch | null = null;
   backend = 'none';
+  opts: NeuralOptions = neuralOptionsFor(0.65);
   constructor(private modelUrl: string) {}
 
   async init() {
@@ -44,7 +51,7 @@ export class NeuralTranscriber {
   }
 
   /** @param audio mono PCM at `sr` Hz. Note times are seconds from the start of `audio`. */
-  async transcribe(audio: Float32Array, sr: number, opts: NeuralOptions = {}, progress?: (p: number) => void): Promise<NeuralNote[]> {
+  async transcribe(audio: Float32Array, sr: number, opts: NeuralOptions = this.opts, progress?: (p: number) => void): Promise<NeuralNote[]> {
     await this.init();
     const pcm = resampleTo22k(audio, sr);
     if (pcm.length < MODEL_SR * 0.5) return [];
@@ -52,7 +59,7 @@ export class NeuralTranscriber {
     // the model reports in batches: accumulate them all
     await this.bp!.evaluateModel(pcm, (f, o) => { frames = frames.concat(f); onsets = onsets.concat(o); }, (p) => progress?.(p));
     const events = outputToNotesPoly(frames, onsets, opts.onset ?? 0.5, opts.frame ?? 0.35, opts.minLenFrames ?? 8, true, null, null, true);
-    return noteFramesToTime(events).filter((n) => n.amplitude >= 0.45 && n.pitchMidi >= 28 && n.pitchMidi <= 100).map((n) => ({
+    return noteFramesToTime(events).filter((n) => n.amplitude >= (opts.minAmp ?? 0.45) && n.pitchMidi >= 28 && n.pitchMidi <= 100).map((n) => ({
       midi: n.pitchMidi, start: n.startTimeSeconds, end: n.startTimeSeconds + n.durationSeconds,
       velocity: Math.max(1, Math.min(127, Math.round(28 + n.amplitude * 120))),
     }));

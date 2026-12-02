@@ -370,3 +370,36 @@ export function loadDemoSequence() {
   useProject.getState().checkpoint();
   useProject.getState().load({ notes, bpm: 100, timeSig: { beats: 4, unit: 4 } });
 }
+
+
+// ------------------------------------------------------------------ chord audition / progression playback
+import { CHORD_TEMPLATES } from '../music/ChordRecognizer';
+import { NOTE_NAMES } from '../lib/music';
+
+/** "F#m7" -> MIDI notes (root in the octave below middle C, upper voices stacked above). */
+export function chordMidis(name: string): number[] {
+  const m = /^([A-G]#?)([^/]*)/.exec(name);
+  if (!m) return [];
+  const root = NOTE_NAMES.indexOf(m[1] as (typeof NOTE_NAMES)[number]);
+  const tpl = CHORD_TEMPLATES.find((t) => t.suffix === m[2]);
+  if (root < 0 || !tpl) return [];
+  const base = 48 + root;
+  return [base - 12, ...tpl.intervals.map((iv) => base + iv)];
+}
+
+export function playChord(name: string, seconds = 1.2) {
+  for (const n of chordMidis(name)) getPlayer().audition(n, 80, seconds);
+}
+
+let progTimers: number[] = [];
+export function stopProgression() { progTimers.forEach(clearTimeout); progTimers = []; }
+/** Plays a list of chords one after another. `beats` = length of each chord in quarter notes. */
+export function playProgression(chords: { name: string; beats: number }[], bpm: number) {
+  stopProgression();
+  let t = 0;
+  for (const c of chords) {
+    const sec = (c.beats * 60) / bpm;
+    progTimers.push(window.setTimeout(() => playChord(c.name, Math.max(0.4, sec * 0.95)), t * 1000));
+    t += sec;
+  }
+}

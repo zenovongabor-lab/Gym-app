@@ -68,7 +68,8 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
-      "createDesktopShortcut": true
+      "createDesktopShortcut": true,
+      "artifactName": "ChordLab-Setup-${version}.${ext}"
     },
     "mac": {
       "target": "dmg",
@@ -81,6 +82,9 @@
         "repo": "Gym-app",
         "releaseType": "release"
       }
-    ]
+    ],
+    "portable": {
+      "artifactName": "ChordLab-Portable-${version}.${ext}"
+    }
   }
 }

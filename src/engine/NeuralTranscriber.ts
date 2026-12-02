@@ -72,7 +72,6 @@ export class LiveNeural {
   private running = false;
   private sinceRun = 0;
   private nextId = 1;
-  private pending = false;
 
   constructor(private sr: number, private nn: NeuralTranscriber, private emit: (e: { type: 'noteOn'; id: number; midi: number; velocity: number; time: number } | { type: 'noteOff'; id: number; midi: number; time: number; velocity: number }) => void, windowSec = 8, private marginSec = 2.2) {
     this.buf = new Float32Array(Math.round(sr * windowSec));
@@ -89,31 +88,35 @@ export class LiveNeural {
     if (this.sinceRun >= this.sr * 1.5) void this.run(false);
   }
 
-  async run(final: boolean) {
-    if (this.running) { if (final) this.pending = true; return; }
-    this.running = true; this.sinceRun = 0;
-    try {
-      const windowStartFrame = this.endFrame - this.buf.length;
-      const startOffset = Math.max(0, this.origin - windowStartFrame); // skip audio before the take began
-      const audio = this.buf.slice(startOffset);
-      const winStartSec = (windowStartFrame + startOffset - this.origin) / this.sr;
-      const notes = await this.nn.transcribe(audio, this.sr);
-      const winEndSec = (this.endFrame - this.origin) / this.sr;
-      const limit = final ? Infinity : winEndSec - this.marginSec;
-      let maxStart = this.committedUntil;
-      for (const n of notes.sort((a, b) => a.start - b.start)) {
-        const start = n.start + winStartSec, end = n.end + winStartSec;
-        if (start < this.committedUntil - 1e-6 || start >= limit || start < 0) continue;
-        const id = this.nextId++;
-        this.emit({ type: 'noteOn', id, midi: n.midi, velocity: n.velocity, time: start });
-        this.emit({ type: 'noteOff', id, midi: n.midi, velocity: n.velocity, time: Math.min(end, winEndSec) });
-        maxStart = Math.max(maxStart, start + 1e-3);
-      }
-      this.committedUntil = final ? winEndSec : Math.max(this.committedUntil, Math.min(limit, winEndSec));
-      void maxStart;
-    } finally {
-      this.running = false;
-      if (this.pending) { this.pending = false; await this.run(true); }
+  private current: Promise<void> = Promise.resolve();
+
+  /** @param final true when the take ended: waits for any running pass, then commits everything that is left. */
+  async run(final: boolean): Promise<void> {
+    if (this.running) {
+      if (!final) return;
+      await this.current; // a pass is in flight: let it finish, then do the final one
+      return this.run(true);
     }
+    this.running = true; this.sinceRun = 0;
+    this.current = this.pass(final).finally(() => { this.running = false; });
+    await this.current;
+  }
+
+  private async pass(final: boolean) {
+    const windowStartFrame = this.endFrame - this.buf.length;
+    const startOffset = Math.max(0, this.origin - windowStartFrame); // skip audio before the take began
+    const audio = this.buf.slice(startOffset);
+    const winStartSec = (windowStartFrame + startOffset - this.origin) / this.sr;
+    const notes = await this.nn.transcribe(audio, this.sr);
+    const winEndSec = (this.endFrame - this.origin) / this.sr;
+    const limit = final ? Infinity : winEndSec - this.marginSec;
+    for (const n of notes.sort((a, b) => a.start - b.start)) {
+      const start = n.start + winStartSec, end = n.end + winStartSec;
+      if (start < this.committedUntil - 1e-6 || start >= limit || start < 0) continue;
+      const id = this.nextId++;
+      this.emit({ type: 'noteOn', id, midi: n.midi, velocity: n.velocity, time: start });
+      this.emit({ type: 'noteOff', id, midi: n.midi, velocity: n.velocity, time: Math.min(end, winEndSec) });
+    }
+    this.committedUntil = final ? winEndSec : Math.max(this.committedUntil, Math.min(limit, winEndSec));
   }
 }

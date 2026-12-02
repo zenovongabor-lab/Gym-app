@@ -191,7 +191,7 @@ export async function stop() {
   const st = tr().status;
   if (st === 'recording' && rec) {
     metronome?.stop();
-    const flushed = new Promise<void>((res) => { const off = audioEngine.events.on('flushed', () => { off(); res(); }); setTimeout(res, useAudio.getState().mode === 'ai' ? 20000 : 600); });
+    const flushed = new Promise<void>((res) => { const off = audioEngine.events.on('flushed', () => { off(); res(); }); setTimeout(res, useAudio.getState().mode === 'ai' ? 120000 : 600); });
     const audio = audioEngine.endTake();
     await flushed;
     const blob = await audio;

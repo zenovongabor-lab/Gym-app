@@ -60,7 +60,7 @@ export class NeuralTranscriber {
 }
 
 /**
- * Live wrapper: keeps a rolling window of the incoming stream and, every ~1.5 s, transcribes the last 8 s.
+ * Live wrapper: keeps the last 30 s of the stream and, every ~1.5 s (or as fast as the machine allows), transcribes everything not yet committed.
  * Notes whose onset is older than the "stability margin" are final and are emitted exactly once.
  * Latency is therefore ≈ 2–3 s behind the audio – the price of neural accuracy.
  */
@@ -73,7 +73,7 @@ export class LiveNeural {
   private sinceRun = 0;
   private nextId = 1;
 
-  constructor(private sr: number, private nn: NeuralTranscriber, private emit: (e: { type: 'noteOn'; id: number; midi: number; velocity: number; time: number } | { type: 'noteOff'; id: number; midi: number; time: number; velocity: number }) => void, windowSec = 8, private marginSec = 2.2) {
+  constructor(private sr: number, private nn: NeuralTranscriber, private emit: (e: { type: 'noteOn'; id: number; midi: number; velocity: number; time: number } | { type: 'noteOff'; id: number; midi: number; time: number; velocity: number }) => void, windowSec = 30, private marginSec = 2.2) {
     this.buf = new Float32Array(Math.round(sr * windowSec));
   }
 
@@ -104,7 +104,9 @@ export class LiveNeural {
 
   private async pass(final: boolean) {
     const windowStartFrame = this.endFrame - this.buf.length;
-    const startOffset = Math.max(0, this.origin - windowStartFrame); // skip audio before the take began
+    // resume where the previous pass stopped (1.5 s overlap for context) so a slow machine lags instead of losing audio
+    const resumeFrame = this.origin + Math.max(0, this.committedUntil - 1.5) * this.sr;
+    const startOffset = Math.max(0, Math.round(resumeFrame - windowStartFrame));
     const audio = this.buf.slice(startOffset);
     const winStartSec = (windowStartFrame + startOffset - this.origin) / this.sr;
     const t0 = Date.now();

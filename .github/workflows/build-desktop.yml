@@ -1,0 +1,54 @@
+name: Build desktop app
+on:
+  push:
+    branches: [ 'claude/chordlab-audio-midi-transcription-wi82cb', main ]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Cache piano model
+        id: pianocache
+        uses: actions/cache@v4
+        with:
+          path: public/models/piano
+          key: piano-model-v1-${{ hashFiles('scripts/export_piano_model.py') }}
+      - uses: actions/setup-python@v5
+        if: steps.pianocache.outputs.cache-hit != 'true'
+        with: { python-version: '3.11' }
+      - name: Build piano model (official checkpoint -> ONNX)
+        if: steps.pianocache.outputs.cache-hit != 'true'
+        continue-on-error: true   # the app falls back to the general engine if this step fails
+        shell: bash
+        run: |
+          pip install torch --index-url https://download.pytorch.org/whl/cpu
+          pip install numpy onnx onnxruntime piano_transcription_inference==0.0.6 torchlibrosa librosa matplotlib mido
+          python scripts/export_piano_model.py
+      - run: npm test
+      - name: Version = 0.1.<run number> (so each build is newer than the last)
+        shell: bash
+        run: npm version 0.1.${{ github.run_number }} --no-git-tag-version
+      - run: npm run dist:win
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChordLab-Windows
+          path: |
+            release/*.exe
+            release/latest.yml
+            release/*.blockmap
+      - name: Publish installer to Releases
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="v0.1.${{ github.run_number }}"
+          gh release create "$TAG" release/*.exe release/latest.yml release/*.blockmap --target "${{ github.sha }}" --latest \
+            --title "ChordLab 0.1.${{ github.run_number }}" \
+            --notes "Windows build from commit ${{ github.sha }}. Installed copies update themselves."

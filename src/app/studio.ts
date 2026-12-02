@@ -5,6 +5,7 @@ import { useTransport } from '../store/transport';
 import { useLive, type LiveNote } from '../store/live';
 import { useAudio } from '../store/audio';
 import { useView } from '../store/view';
+import { useSong } from '../store/song';
 import { Metronome, Player } from '../playback/Player';
 import { encodeWav, renderPcm } from '../playback/PianoSynth';
 import { exportMidi } from '../midi/MidiExporter';
@@ -33,6 +34,7 @@ function getPlayer() {
 }
 
 export const contentEnd = () => proj().notes.reduce((m, n) => Math.max(m, n.start + n.duration), 0);
+export const flashMessage = (m: string) => flash(m);
 const flash = (message: string | null, ms = 4000) => {
   tr().set({ message });
   if (message) setTimeout(() => tr().message === message && tr().set({ message: null }), ms);
@@ -45,7 +47,23 @@ function sameActive(a: Record<number, number>, b: Record<number, number>) {
   return ka.every((k) => Math.abs((a as Record<string, number>)[k] - ((b as Record<string, number>)[k] ?? -99)) < 4);
 }
 
+function onChord(ev: Extract<TranscriptionEvent, { type: 'chord' }>) {
+  const song = useSong.getState();
+  const act: Record<number, number> = {};
+  for (const pc of ev.pcs) act[60 + ((pc + 12 - 0) % 12)] = 90; // show chord tones around middle C
+  useLive.getState().setActive(act);
+  const recording = tr().status === 'recording' && rec;
+  let segs = song.segments;
+  if (recording) {
+    const last = segs[segs.length - 1];
+    if (ev.name && last && last.name === ev.name && ev.time - last.end < 0.6) segs = [...segs.slice(0, -1), { ...last, end: ev.time }];
+    else if (ev.name) segs = [...segs, { start: Math.max(0, ev.time - 0.2), end: ev.time, name: ev.name }];
+  }
+  useSong.getState().set({ current: ev.name, segments: segs, time: ev.time });
+}
+
 function onTranscription(ev: TranscriptionEvent) {
+  if (ev.type === 'chord') { onChord(ev); return; }
   if (ev.type === 'frame') {
     if (tr().status === 'playing') return; // don't "hear" our own playback
     const next: Record<number, number> = {};
@@ -106,6 +124,16 @@ export function initStudio() {
 export async function startListening() {
   await audioEngine.start(useAudio.getState().deviceId || undefined);
 }
+export async function startCapture() {
+  useAudio.getState().set({ source: 'display' });
+  await audioEngine.startDisplay();
+}
+export function setMode(mode: 'notes' | 'song') {
+  useAudio.getState().set({ mode });
+  audioEngine.setMode(mode);
+  useLive.getState().setActive({});
+  useSong.getState().set({ current: null });
+}
 export async function stopListening() {
   if (tr().status === 'recording') await stop();
   await audioEngine.stop();
@@ -146,8 +174,9 @@ export async function record() {
   if (!audioEngine.listening) await startListening();
   if (!audioEngine.listening) return;
   const p = getPlayer();
+  if (useAudio.getState().mode === 'song') useSong.getState().set({ segments: [], current: null });
   void p;
-  proj().checkpoint(); // one undo step for the whole take
+  if (useAudio.getState().mode === 'notes') proj().checkpoint(); // one undo step for the whole take
   const bpm = proj().bpm;
   const startBeat = tr().position;
   const t0 = audioEngine.beginTake();
@@ -167,12 +196,13 @@ export async function stop() {
     await flushed;
     const blob = await audio;
     const pos = tr().position;
-    const added = proj().notes.length - rec.hadNotes;
+    const song = useAudio.getState().mode === 'song';
+    const added = song ? useSong.getState().segments.length : proj().notes.length - rec.hadNotes;
     rec = null;
     useLive.getState().setLive({});
     if (added <= 0) { // nothing recorded – drop the pointless undo step
-      useProject.setState((s) => ({ past: s.past.slice(0, -1) }));
-      flash('No notes were detected. Check the input level / device and try again.');
+      if (!song) useProject.setState((s) => ({ past: s.past.slice(0, -1) }));
+      flash('Nothing was detected. Check the input level / device and try again.');
     }
     tr().set({ status: 'idle', position: pos, takeAudio: blob });
     return;

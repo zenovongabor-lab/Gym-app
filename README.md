@@ -13,6 +13,15 @@ npm run build        # type-check + production build
 Click **Mic on** (pick a device under **Input ⚙**), press **Record** (or `R`), play. Notes appear as you play; **Stop** ends the take.
 `File ▸ Transcribe audio file…` runs the same engine offline on any audio file (handy for testing on real recordings).
 
+## Song mode — chords from Spotify / any full song
+1. Open the app in **Chrome or Edge** and switch the header toggle to **Song**.
+2. Click **Capture audio**. In the picker choose the **Spotify Web Player tab** (tick *Also share tab audio*) or **Entire screen** (tick *Share system audio*, Windows) for the Spotify desktop app.
+3. Press **Record** (or just watch the big live chord), then play the song. You keep hearing it on your headphones — the app receives the audio digitally.
+
+Song mode uses a chromagram + chord-template matcher with hysteresis (not note tracking), so drums and vocals don't derail it
+(synthetic pop test with drums + vocal-like melody: 90 % chord accuracy). Real mastered music is untested; expect best results on
+clear harmonic material, and simple major/minor/7th/sus chords only.
+
 ## What is in it
 
 | Area | Features |

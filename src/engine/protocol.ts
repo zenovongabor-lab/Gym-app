@@ -2,6 +2,7 @@ import type { EngineSettings, TranscriptionEvent } from './events';
 
 export type ToWorker =
   | { type: 'init'; sampleRate: number; settings: EngineSettings; port: MessagePort }
+  | { type: 'setMode'; mode: 'notes' | 'song' }
   | { type: 'configure'; settings: Partial<EngineSettings> }
   | { type: 'reset'; originFrame: number }
   | { type: 'flush' }

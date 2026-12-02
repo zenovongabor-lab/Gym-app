@@ -3,6 +3,7 @@ export type TranscriptionEvent =
   | { type: 'noteOn'; id: number; midi: number; velocity: number; time: number }
   | { type: 'noteUpdate'; id: number; midi: number; velocity: number }
   | { type: 'noteOff'; id: number; midi: number; time: number; velocity: number; discard?: boolean }
+  | { type: 'chord'; time: number; name: string | null; root: number; bass: number; quality: string; confidence: number; pcs: number[] }
   | { type: 'frame'; time: number; active: { midi: number; velocity: number }[]; levelDb: number; onset: boolean };
 
 export interface EngineSettings {

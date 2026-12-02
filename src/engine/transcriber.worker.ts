@@ -1,9 +1,12 @@
 /// <reference lib="webworker" />
+import { ChordEngine } from './ChordEngine';
 import { TranscriptionEngine } from './TranscriptionEngine';
 import type { AudioChunk, FromWorker, ToWorker } from './protocol';
 import type { TranscriptionEvent } from './events';
 
 let engine: TranscriptionEngine | null = null;
+let chords: ChordEngine | null = null;
+let mode: 'notes' | 'song' = 'notes';
 const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
 
 self.onmessage = (ev: MessageEvent<ToWorker>) => {
@@ -12,13 +15,15 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
     case 'init': {
       engine = new TranscriptionEngine(m.sampleRate, (event: TranscriptionEvent) => post({ type: 'event', event }), m.settings);
       // audio arrives straight from the AudioWorklet, never touching the main thread
-      m.port.onmessage = (e: MessageEvent<AudioChunk>) => engine?.push(e.data.d, e.data.s);
+      chords = new ChordEngine({ sampleRate: m.sampleRate, gateDb: m.settings.gateDb }, (event: TranscriptionEvent) => post({ type: 'event', event }));
+      m.port.onmessage = (e: MessageEvent<AudioChunk>) => (mode === 'song' ? chords?.push(e.data.d, e.data.s) : engine?.push(e.data.d, e.data.s));
       post({ type: 'ready' });
       break;
     }
-    case 'configure': engine?.configure(m.settings); break;
-    case 'reset': engine?.reset(m.originFrame); break;
-    case 'flush': engine?.flush(); post({ type: 'flushed' }); break;
+    case 'setMode': mode = m.mode; break;
+    case 'configure': engine?.configure(m.settings); if (m.settings.gateDb !== undefined) chords?.configure(m.settings.gateDb); break;
+    case 'reset': engine?.reset(m.originFrame); chords?.reset(m.originFrame); break;
+    case 'flush': engine?.flush(); chords?.flush(); post({ type: 'flushed' }); break;
     case 'analyzeFile': {
       const out: { midi: number; start: number; end: number; velocity: number }[] = [];
       const open = new Map<number, { midi: number; start: number; velocity: number }>();

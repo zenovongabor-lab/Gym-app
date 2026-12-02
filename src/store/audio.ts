@@ -10,6 +10,8 @@ interface AudioState {
   deviceId: string;
   channels: number;
   channelMode: ChannelMode;
+  source: 'mic' | 'display';
+  mode: 'notes' | 'song';
   sampleRate: number;
   settings: EngineSettings;
   latencyMs: number;
@@ -17,7 +19,7 @@ interface AudioState {
 }
 
 export const useAudio = create<AudioState>((set) => ({
-  status: 'off', error: null, devices: [], deviceId: '', channels: 0, channelMode: 'mix', sampleRate: 0,
+  status: 'off', error: null, devices: [], deviceId: '', channels: 0, channelMode: 'mix', source: 'mic', mode: 'notes', sampleRate: 0,
   settings: DEFAULT_SETTINGS, latencyMs: 0,
   set: (p) => set(p),
 }));

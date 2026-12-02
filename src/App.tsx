@@ -6,6 +6,8 @@ import { VelocityLane } from './components/VelocityLane';
 import { RecordingController } from './components/RecordingController';
 import { InputBar } from './components/InputPanel';
 import { EditToolbar } from './components/EditToolbar';
+import { SongView } from './components/SongView';
+import { useAudio } from './store/audio';
 import { AnalysisPanel } from './components/AnalysisPanel';
 import { useProject } from './store/project';
 import { useTransport } from './store/transport';
@@ -68,6 +70,7 @@ export default function App() {
   useEffect(() => initStudio(), []);
   useShortcuts();
   const empty = useProject((s) => s.notes.length === 0);
+  const song = useAudio((s) => s.mode) === 'song';
   return (
     <div className="h-full flex flex-col">
       <header className="flex items-center gap-4 px-4 py-2 border-b border-line bg-panel">
@@ -84,6 +87,7 @@ export default function App() {
         <ChordDisplay />
         <PianoKeyboard />
       </section>
+      {song ? <SongView /> : (<>
       <EditToolbar />
       <div className="relative flex-1 min-h-0 flex flex-col">
         <PianoRoll />
@@ -99,6 +103,7 @@ export default function App() {
       </div>
       <VelocityLane />
       <AnalysisPanel />
+      </>)}
       <Toast />
     </div>
   );

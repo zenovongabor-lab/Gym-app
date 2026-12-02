@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useAudio, type ChannelMode } from '../store/audio';
 import { useLive } from '../store/live';
 import { audioEngine } from '../engine/AudioEngine';
-import { refreshDevices, selectDevice, startListening, stopListening } from '../app/studio';
+import { refreshDevices, selectDevice, setMode, startCapture, startListening, stopListening } from '../app/studio';
 import { IconButton, Icon, Label } from './ui';
 
 export function LevelMeter({ className = '' }: { className?: string }) {
@@ -29,15 +29,26 @@ export function InputBar() {
   const status = useAudio((s) => s.status);
   const [open, setOpen] = useState(false);
   const listening = status === 'listening';
+  const source = useAudio((s) => s.source);
+  const mode = useAudio((s) => s.mode);
   return (
     <div className="flex items-center gap-2">
+      <div className="flex rounded-md border border-line overflow-hidden" role="group" aria-label="Mode">
+        {(['notes', 'song'] as const).map((m) => (
+          <button key={m} onClick={() => setMode(m)} data-testid={`mode-${m}`} title={m === 'notes' ? 'Note-by-note transcription (single instrument, piano roll)' : 'Chord timeline for full songs (drums, vocals, band)'}
+            className={`h-8 px-2.5 text-[12px] font-medium ${mode === m ? 'bg-accent/20 text-accent' : 'text-muted hover:text-fg'}`}>{m === 'notes' ? 'Notes' : 'Song'}</button>
+        ))}
+      </div>
+      <IconButton onClick={() => (listening && source === 'display' ? stopListening() : startCapture())} active={listening && source === 'display'} title="Capture a browser tab or system audio (e.g. Spotify) — you keep hearing it on your headphones" data-testid="capture">
+        {listening && source === 'display' ? 'Capturing' : 'Capture audio'}
+      </IconButton>
       <IconButton
-        onClick={() => (listening ? stopListening() : startListening())}
-        active={listening}
+        onClick={() => (listening && source === 'mic' ? stopListening() : (useAudio.getState().set({ source: 'mic' }), startListening()))}
+        active={listening && source === 'mic'}
         title={listening ? 'Turn microphone off' : 'Turn microphone on'}
         data-testid="mic"
       >
-        {Icon.mic}<span className="ml-1.5">{status === 'starting' ? 'Starting…' : listening ? 'Mic on' : 'Mic off'}</span>
+        {Icon.mic}<span className="ml-1.5">{status === 'starting' ? 'Starting…' : listening && source === 'mic' ? 'Mic on' : 'Mic off'}</span>
       </IconButton>
       <LevelMeter className="w-28" />
       <div className="relative">

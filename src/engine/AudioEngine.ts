@@ -49,13 +49,38 @@ export class AudioEngine {
     return inputs;
   }
 
+  private mode: 'notes' | 'song' = 'notes';
+  setMode(mode: 'notes' | 'song') { this.mode = mode; this.post({ type: 'setMode', mode }); }
+
+  /** Capture a browser tab / system audio (e.g. Spotify) via screen-share. The audio stays on the user's headphones. */
+  async startDisplay() {
+    if (this.stream) await this.stop();
+    this.events.emit('status', { state: 'starting' });
+    try {
+      if (!navigator.mediaDevices?.getDisplayMedia) throw new Error('Tab / system audio capture is not supported in this browser (use Chrome or Edge).');
+      const display = await navigator.mediaDevices.getDisplayMedia({
+        video: true,
+        audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } as MediaTrackConstraints,
+      });
+      if (display.getAudioTracks().length === 0) {
+        display.getTracks().forEach((t) => t.stop());
+        throw new Error('No audio was shared. In the picker choose the Spotify tab (or Entire screen) and tick “Also share tab audio” / “Share system audio”.');
+      }
+      display.getVideoTracks().forEach((t) => t.addEventListener('ended', () => void this.stop()));
+      await this.connect(display);
+    } catch (err) {
+      await this.stop(true);
+      const message = err instanceof Error ? (err.name === 'NotAllowedError' ? 'Capture was cancelled or denied.' : err.message) : String(err);
+      this.events.emit('status', { state: 'error', message });
+    }
+  }
+
   async start(deviceId?: string) {
     if (this.stream) await this.stop();
     this.events.emit('status', { state: 'starting' });
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error('Microphone access is not available in this browser (HTTPS required).');
-      const ctx = this.ensureContext();
-      this.stream = await navigator.mediaDevices.getUserMedia({
+      const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
           deviceId: deviceId ? { exact: deviceId } : undefined,
           // raw signal: browser DSP would smear transients and colour the harmonics we analyse
@@ -63,7 +88,19 @@ export class AudioEngine {
           channelCount: { ideal: 2 },
         },
       });
+      await this.connect(stream);
       await this.listDevices(); // labels are only populated after permission is granted
+    } catch (err) {
+      await this.stop(true);
+      const message = err instanceof Error ? (err.name === 'NotAllowedError' ? 'Microphone permission was denied.' : err.message) : String(err);
+      this.events.emit('status', { state: 'error', message });
+    }
+  }
+
+  private async connect(stream: MediaStream) {
+    {
+      const ctx = this.ensureContext();
+      this.stream = stream;
       await ctx.audioWorklet.addModule(`${import.meta.env.BASE_URL}capture-worklet.js`);
       this.worker = new Worker(new URL('./transcriber.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.onWorker(e.data);
@@ -86,11 +123,8 @@ export class AudioEngine {
       this.sink.gain.value = 0;
       this.node.connect(this.sink).connect(ctx.destination);
       this.stream.getAudioTracks()[0].addEventListener('ended', () => void this.stop());
+      this.worker.postMessage({ type: 'setMode', mode: this.mode } satisfies ToWorker);
       this.events.emit('status', { state: 'listening' });
-    } catch (err) {
-      await this.stop(true);
-      const message = err instanceof Error ? (err.name === 'NotAllowedError' ? 'Microphone permission was denied.' : err.message) : String(err);
-      this.events.emit('status', { state: 'error', message });
     }
   }
 
@@ -123,7 +157,7 @@ export class AudioEngine {
     this.recChunks = [];
     try {
       if (this.stream && typeof MediaRecorder !== 'undefined') {
-        this.recorder = new MediaRecorder(this.stream);
+        this.recorder = new MediaRecorder(new MediaStream(this.stream.getAudioTracks()));
         this.recorder.ondataavailable = (e) => e.data.size && this.recChunks.push(e.data);
         this.recorder.start(250);
       }

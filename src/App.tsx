@@ -8,6 +8,7 @@ import { InputBar } from './components/InputPanel';
 import { EditToolbar } from './components/EditToolbar';
 import { SongView } from './components/SongView';
 import { useAudio } from './store/audio';
+import { Updater } from './components/Updater';
 import { AnalysisPanel } from './components/AnalysisPanel';
 import { useProject } from './store/project';
 import { useTransport } from './store/transport';
@@ -82,6 +83,7 @@ export default function App() {
         </div>
         <div className="flex-1 min-w-0"><RecordingController /></div>
         <InputBar />
+        <Updater />
       </header>
       <section className="bg-panel border-b border-line">
         <ChordDisplay />

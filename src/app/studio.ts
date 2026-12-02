@@ -403,3 +403,6 @@ export function playProgression(chords: { name: string; beats: number }[], bpm: 
     t += sec;
   }
 }
+
+/** Write the project to local storage right now (called before an update restart). */
+export function persistNow() { try { localStorage.setItem('chordlab.project', projectJson()); } catch { /* quota */ } }

@@ -1,6 +1,6 @@
 /* ChordLab desktop shell (Electron). Serves the built web UI from a private app:// origin so AudioWorklet,
  * module workers and the neural model load exactly as in a browser, and wires up system-audio loopback capture. */
-const { app, BrowserWindow, protocol, session, desktopCapturer, net, Menu, shell, dialog } = require('electron');
+const { app, BrowserWindow, protocol, session, desktopCapturer, net, Menu, shell, dialog, ipcMain } = require('electron');
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
@@ -20,12 +20,48 @@ protocol.registerSchemesAsPrivileged([
   { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
 
+// ---------------------------------------------------------------- auto-update (GitHub Releases)
+const REPO = { owner: 'zenovongabor-lab', repo: 'Gym-app' };
+let updaterWin = null;
+let updaterState = { state: app.isPackaged ? 'idle' : 'dev' };
+function sendStatus(s) { updaterState = s; try { updaterWin?.webContents.send('updater:status', s); } catch { /* window gone */ } }
+function setupUpdater() {
+  const tokenFile = path.join(app.getPath('userData'), 'update-token.txt');
+  const readToken = () => { try { return fs.readFileSync(tokenFile, 'utf8').trim(); } catch { return ''; } };
+  ipcMain.handle('updater:info', () => ({ version: app.getVersion(), packaged: app.isPackaged, hasToken: !!readToken(), status: updaterState }));
+  if (!app.isPackaged) { ipcMain.handle('updater:check', () => {}); ipcMain.handle('updater:install', () => {}); ipcMain.handle('updater:setToken', () => {}); return; }
+  const { autoUpdater } = require('electron-updater');
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.logger = { info: log, warn: log, error: log, debug: () => {} };
+  const applyToken = () => {
+    const token = readToken();
+    if (token) autoUpdater.setFeedURL({ provider: 'github', ...REPO, private: true, token });
+  };
+  autoUpdater.on('checking-for-update', () => sendStatus({ state: 'checking' }));
+  autoUpdater.on('update-available', (i) => sendStatus({ state: 'downloading', version: i.version, percent: 0 }));
+  autoUpdater.on('update-not-available', () => sendStatus({ state: 'current' }));
+  autoUpdater.on('download-progress', (p) => sendStatus({ state: 'downloading', version: updaterState.version, percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => sendStatus({ state: 'ready', version: i.version }));
+  autoUpdater.on('error', (e) => {
+    const msg = String(e && e.message || e);
+    sendStatus({ state: 'error', message: /404|401|403|Not Found|private|token/i.test(msg) ? 'Cannot read releases. The repo is private: paste a read-only access token (File ▸ Updates).' : msg.slice(0, 200) });
+  });
+  const check = () => { applyToken(); autoUpdater.checkForUpdates().catch((e) => log(`check failed ${e}`)); };
+  ipcMain.handle('updater:check', check);
+  ipcMain.handle('updater:install', () => { updaterWin?.webContents.send('updater:status', { state: 'installing' }); setImmediate(() => autoUpdater.quitAndInstall(false, true)); });
+  ipcMain.handle('updater:setToken', (_e, t) => { fs.writeFileSync(tokenFile, String(t || '').trim()); check(); });
+  setTimeout(check, 4000);
+  setInterval(check, 30 * 60 * 1000);
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1500, height: 940, minWidth: 1100, minHeight: 700, backgroundColor: '#0c0d10', title: 'ChordLab',
     autoHideMenuBar: true, show: false,
-    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false },
+    webPreferences: { contextIsolation: true, sandbox: true, backgroundThrottling: false, preload: path.join(__dirname, 'preload.cjs') },
   });
+  updaterWin = win;
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('did-fail-load', (_e, code, desc, url) => fatal('The window failed to load', `${code} ${desc} ${url}`));
@@ -36,7 +72,7 @@ function createWindow() {
     win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) console.log('[renderer]', msg); });
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
       const fs = require('node:fs');
-      const title = await win.webContents.executeJavaScript('document.title + " | " + !!document.querySelector("[data-testid=record]")');
+      const title = await win.webContents.executeJavaScript('document.title + " | record=" + !!document.querySelector("[data-testid=record]") + " | bridge=" + !!window.chordlabDesktop + " | updatesBtn=" + (document.querySelector("[data-testid=updates]")?.textContent || "none")');
       console.log('SELFTEST', title);
       fs.writeFileSync(process.env.CHORDLAB_SELFTEST, (await win.webContents.capturePage()).toPNG());
       app.quit();
@@ -67,6 +103,7 @@ app.whenReady().then(() => {
   }, { useSystemPicker: false });
 
   Menu.setApplicationMenu(null);
+  setupUpdater();
   createWindow();
   app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
 });

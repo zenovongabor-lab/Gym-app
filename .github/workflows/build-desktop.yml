@@ -14,19 +14,24 @@ jobs:
         with: { node-version: 22, cache: npm }
       - run: npm ci
       - run: npm test
+      - name: Version = 0.1.<run number> (so each build is newer than the last)
+        shell: bash
+        run: npm version 0.1.${{ github.run_number }} --no-git-tag-version
       - run: npm run dist:win
       - uses: actions/upload-artifact@v4
         with:
           name: ChordLab-Windows
           path: |
             release/*.exe
+            release/latest.yml
+            release/*.blockmap
       - name: Publish installer to Releases
         if: github.event_name == 'push'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          TAG="build-${{ github.run_number }}"
-          gh release create "$TAG" release/*.exe --target "${{ github.sha }}" --prerelease \
-            --title "ChordLab build ${{ github.run_number }}" \
-            --notes "Windows installer built from commit ${{ github.sha }}."
+          TAG="v0.1.${{ github.run_number }}"
+          gh release create "$TAG" release/*.exe release/latest.yml release/*.blockmap --target "${{ github.sha }}" --latest \
+            --title "ChordLab 0.1.${{ github.run_number }}" \
+            --notes "Windows build from commit ${{ github.sha }}. Installed copies update themselves."

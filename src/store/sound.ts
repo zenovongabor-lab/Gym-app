@@ -1,10 +1,12 @@
 import { create } from 'zustand';
-import { getSound, setSound, type SoundId } from '../playback/PianoSynth';
+import { getSound, setSound, loadSamples, SOUND_LIST, type SoundId } from '../playback/PianoSynth';
 
 const KEY = 'chordlab.sound';
-let initial: SoundId = 'grand';
-try { initial = (localStorage.getItem(KEY) as SoundId) || 'grand'; } catch { /* ignore */ }
+let initial: SoundId = 'concert';
+try { initial = (localStorage.getItem(KEY) as SoundId) || 'concert'; } catch { /* ignore */ }
+if (!SOUND_LIST.some((x) => x.id === initial)) initial = 'concert'; // older saved choice no longer exists
 setSound(initial);
+void loadSamples();
 
 interface SoundState { id: SoundId; set(id: SoundId): void; }
 export const useSound = create<SoundState>((set) => ({

@@ -18,6 +18,11 @@ Browser dev mode: `npm run dev` → http://localhost:5173. Tests: `npm test`.
 In the desktop app, **Capture audio** records *all system audio* (WASAPI loopback) with no picker: play Spotify, click Capture, and you keep
 hearing it on your headphones while ChordLab transcribes it.
 
+## Piano sounds & credits
+The acoustic piano sounds play **recordings of a real concert grand**: the *Salamander Grand Piano* (Yamaha C5) by Alexander Holm,
+licensed CC-BY 3.0 (https://creativecommons.org/licenses/by/3.0/); the files are in `public/samples/salamander/` with the author's README.
+Bright, soft-felt, upright and honky-tonk are tone-shaped variants of the same recording. The two electric pianos are synthesized.
+
 ## Piano specialist engine
 For solo piano, choose **Input ⚙ → Song mode transcription engine → Piano specialist**. It runs the model from Kong et al.,
 *High-resolution Piano Transcription with Pedals by Regressing Onsets and Offsets Times* (arXiv:2010.01815), whose pretrained weights

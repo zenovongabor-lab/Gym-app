@@ -1,12 +1,12 @@
 import type { EngineSettings, TranscriptionEvent } from './events';
 
 export type ToWorker =
-  | { type: 'init'; sampleRate: number; settings: EngineSettings; port: MessagePort }
-  | { type: 'setMode'; mode: 'notes' | 'song' }
+  | { type: 'init'; sampleRate: number; settings: EngineSettings; port: MessagePort; modelUrl: string }
+  | { type: 'setMode'; mode: 'notes' | 'song' | 'ai' }
   | { type: 'configure'; settings: Partial<EngineSettings> }
   | { type: 'reset'; originFrame: number }
   | { type: 'flush' }
-  | { type: 'analyzeFile'; jobId: number; samples: Float32Array; sampleRate: number; settings: EngineSettings };
+  | { type: 'analyzeFile'; jobId: number; samples: Float32Array; sampleRate: number; settings: EngineSettings; engine: 'dsp' | 'ai'; modelUrl: string };
 
 export type FromWorker =
   | { type: 'ready' }

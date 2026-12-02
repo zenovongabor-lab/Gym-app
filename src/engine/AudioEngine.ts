@@ -49,8 +49,9 @@ export class AudioEngine {
     return inputs;
   }
 
-  private mode: 'notes' | 'song' = 'notes';
-  setMode(mode: 'notes' | 'song') { this.mode = mode; this.post({ type: 'setMode', mode }); }
+  private mode: 'notes' | 'song' | 'ai' = 'notes';
+  private modelUrl() { return new URL(`${import.meta.env.BASE_URL}models/basic-pitch/model.json`, document.baseURI).href; }
+  setMode(mode: 'notes' | 'song' | 'ai') { this.mode = mode; this.post({ type: 'setMode', mode }); }
 
   /** Capture a browser tab / system audio (e.g. Spotify) via screen-share. The audio stays on the user's headphones. */
   async startDisplay() {
@@ -105,7 +106,7 @@ export class AudioEngine {
       this.worker = new Worker(new URL('./transcriber.worker.ts', import.meta.url), { type: 'module' });
       this.worker.onmessage = (e: MessageEvent<FromWorker>) => this.onWorker(e.data);
       const channel = new MessageChannel();
-      this.post({ type: 'init', sampleRate: ctx.sampleRate, settings: this.settings, port: channel.port1 }, [channel.port1]);
+      this.post({ type: 'init', sampleRate: ctx.sampleRate, settings: this.settings, port: channel.port1, modelUrl: this.modelUrl() }, [channel.port1]);
 
       this.node = new AudioWorkletNode(ctx, 'capture-processor', { numberOfInputs: 1, numberOfOutputs: 1, channelCount: 2, channelCountMode: 'explicit' });
       this.node.port.postMessage({ type: 'port', port: channel.port2 }, [channel.port2]);
@@ -178,7 +179,7 @@ export class AudioEngine {
   }
 
   // --------------------------------------------------------------- offline file analysis
-  async analyseFile(file: File): Promise<number> {
+  async analyseFile(file: File, engine: 'dsp' | 'ai' = 'ai'): Promise<number> {
     const ctx = this.ensureContext();
     const buf = await ctx.decodeAudioData(await file.arrayBuffer());
     const mono = new Float32Array(buf.length);
@@ -191,7 +192,7 @@ export class AudioEngine {
       worker.onmessage = (e: MessageEvent<FromWorker>) => { this.onWorker(e.data); if (e.data.type === 'fileResult') worker.terminate(); };
     }
     const jobId = ++this.jobId;
-    const msg: ToWorker = { type: 'analyzeFile', jobId, samples: mono, sampleRate: buf.sampleRate, settings: this.settings };
+    const msg: ToWorker = { type: 'analyzeFile', jobId, samples: mono, sampleRate: buf.sampleRate, settings: this.settings, engine, modelUrl: this.modelUrl() };
     worker.postMessage(msg, [mono.buffer]);
     return jobId;
   }

@@ -3,15 +3,35 @@
 Play an instrument near your microphone and ChordLab **listens, detects the individual notes live, draws them in a
 piano roll and names the chord** above an 88-key keyboard. Everything runs in the browser — no server, no upload.
 
+## Install the desktop app (Windows)
+**Easiest:** GitHub ▸ *Actions* ▸ *Build desktop app* ▸ latest run ▸ download the **ChordLab-Windows** artifact → run the `ChordLab Setup … .exe` installer
+(the workflow builds it on a Windows machine; it also runs on every push, or start it with *Run workflow*).
+
+**From source:** install Node 22, then
 ```
 npm install
-npm run dev          # http://localhost:5173  (microphone needs localhost or HTTPS)
-npm test             # DSP / theory / MIDI unit tests (vitest)
-npm run build        # type-check + production build
+npm run app          # builds and opens the native ChordLab window
+npm run dist:win     # on Windows: produces release/ChordLab Setup x.y.z.exe (+ portable .exe)
 ```
+Browser dev mode: `npm run dev` → http://localhost:5173. Tests: `npm test`.
 
-Click **Mic on** (pick a device under **Input ⚙**), press **Record** (or `R`), play. Notes appear as you play; **Stop** ends the take.
-`File ▸ Transcribe audio file…` runs the same engine offline on any audio file (handy for testing on real recordings).
+In the desktop app, **Capture audio** records *all system audio* (WASAPI loopback) with no picker: play Spotify, click Capture, and you keep
+hearing it on your headphones while ChordLab transcribes it.
+
+## Three engines (header toggle)
+| Mode | Use it for | Delay | Output |
+|---|---|---|---|
+| **Live** | one instrument into a mic (piano, guitar, keys) | ~0.2 s | piano roll (DSP engine) |
+| **AI Notes** | **anything**: full songs, band mixes, **vocals**, Spotify | ~3 s | piano roll (neural model, Spotify Basic Pitch) |
+| **Chords** | following the harmony of a song | ~1 s | big chord + timeline |
+
+*AI Notes* is the one that puts every pitched thing it hears (singing included) into the piano roll. It is also what `File ▸ Transcribe audio file` uses.
+It runs fully offline: the model ships inside the app. For a whole song, transcribing a downloaded/recorded file gives the best results because the
+model sees the full context.
+
+> Honest accuracy note: no transcription system, including commercial ones, reaches 99 % on full mixes with drums, vocals and reverb. State-of-the-art
+> neural models score roughly 70–90 % note F1 on clean recordings and less on dense pop. ChordLab uses the best openly available approach and every
+> threshold is tunable; improving beyond this means source separation (vocals / bass / other stems) in front of the model — the next planned step.
 
 ## Song mode — chords from Spotify / any full song
 1. Open the app in **Chrome or Edge** and switch the header toggle to **Song**.

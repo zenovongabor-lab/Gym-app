@@ -1,0 +1,119 @@
+import * as tf from '@tensorflow/tfjs';
+import { BasicPitch, noteFramesToTime, outputToNotesPoly } from '@spotify/basic-pitch';
+
+/**
+ * Neural polyphonic transcription (Spotify Basic Pitch, Apache-2.0) – handles mixed audio, voice and instruments,
+ * unlike the signal-processing DSP engine which assumes a single harmonic instrument.
+ * The model runs at 22.05 kHz; results are note events with onset, duration and amplitude.
+ */
+export interface NeuralNote { midi: number; start: number; end: number; velocity: number; }
+
+const MODEL_SR = 22050;
+
+export function resampleTo22k(x: Float32Array, sr: number): Float32Array {
+  if (sr === MODEL_SR) return x;
+  const r = sr / MODEL_SR;
+  const n = Math.floor(x.length / r);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    // box filter over the source span (cheap anti-alias), linear weights at the edges
+    const a = i * r, b = a + r;
+    let s = 0, w = 0;
+    for (let k = Math.floor(a); k < Math.ceil(b) && k < x.length; k++) {
+      const wt = Math.min(k + 1, b) - Math.max(k, a);
+      s += x[k] * wt; w += wt;
+    }
+    out[i] = w ? s / w : 0;
+  }
+  return out;
+}
+
+export interface NeuralOptions { onset?: number; frame?: number; minLenFrames?: number; }
+
+export class NeuralTranscriber {
+  private bp: BasicPitch | null = null;
+  backend = 'none';
+  constructor(private modelUrl: string) {}
+
+  async init() {
+    if (this.bp) return;
+    for (const b of ['webgl', 'cpu']) {
+      try { if (await tf.setBackend(b)) { await tf.ready(); this.backend = b; break; } } catch { /* try next */ }
+    }
+    this.bp = new BasicPitch(this.modelUrl);
+  }
+
+  /** @param audio mono PCM at `sr` Hz. Note times are seconds from the start of `audio`. */
+  async transcribe(audio: Float32Array, sr: number, opts: NeuralOptions = {}, progress?: (p: number) => void): Promise<NeuralNote[]> {
+    await this.init();
+    const pcm = resampleTo22k(audio, sr);
+    if (pcm.length < MODEL_SR * 0.5) return [];
+    let frames: number[][] = [], onsets: number[][] = [];
+    // the model reports in batches: accumulate them all
+    await this.bp!.evaluateModel(pcm, (f, o) => { frames = frames.concat(f); onsets = onsets.concat(o); }, (p) => progress?.(p));
+    const events = outputToNotesPoly(frames, onsets, opts.onset ?? 0.5, opts.frame ?? 0.35, opts.minLenFrames ?? 8, true, null, null, true);
+    return noteFramesToTime(events).filter((n) => n.amplitude >= 0.45 && n.pitchMidi >= 28 && n.pitchMidi <= 100).map((n) => ({
+      midi: n.pitchMidi, start: n.startTimeSeconds, end: n.startTimeSeconds + n.durationSeconds,
+      velocity: Math.max(1, Math.min(127, Math.round(28 + n.amplitude * 120))),
+    }));
+  }
+}
+
+/**
+ * Live wrapper: keeps a rolling window of the incoming stream and, every ~1.5 s, transcribes the last 8 s.
+ * Notes whose onset is older than the "stability margin" are final and are emitted exactly once.
+ * Latency is therefore ≈ 2–3 s behind the audio – the price of neural accuracy.
+ */
+export class LiveNeural {
+  private buf: Float32Array;
+  private endFrame = 0; // absolute frame index just after the newest buffered sample
+  private origin = 0;
+  private committedUntil = 0; // seconds (take time)
+  private running = false;
+  private sinceRun = 0;
+  private nextId = 1;
+  private pending = false;
+
+  constructor(private sr: number, private nn: NeuralTranscriber, private emit: (e: { type: 'noteOn'; id: number; midi: number; velocity: number; time: number } | { type: 'noteOff'; id: number; midi: number; time: number; velocity: number }) => void, windowSec = 8, private marginSec = 2.2) {
+    this.buf = new Float32Array(Math.round(sr * windowSec));
+  }
+
+  reset(originFrame: number) { this.origin = originFrame; this.committedUntil = 0; }
+
+  push(chunk: Float32Array, startFrame: number) {
+    const n = this.buf.length;
+    if (chunk.length >= n) this.buf.set(chunk.subarray(chunk.length - n));
+    else { this.buf.copyWithin(0, chunk.length); this.buf.set(chunk, n - chunk.length); }
+    this.endFrame = startFrame + chunk.length;
+    this.sinceRun += chunk.length;
+    if (this.sinceRun >= this.sr * 1.5) void this.run(false);
+  }
+
+  async run(final: boolean) {
+    if (this.running) { if (final) this.pending = true; return; }
+    this.running = true; this.sinceRun = 0;
+    try {
+      const windowStartFrame = this.endFrame - this.buf.length;
+      const startOffset = Math.max(0, this.origin - windowStartFrame); // skip audio before the take began
+      const audio = this.buf.slice(startOffset);
+      const winStartSec = (windowStartFrame + startOffset - this.origin) / this.sr;
+      const notes = await this.nn.transcribe(audio, this.sr);
+      const winEndSec = (this.endFrame - this.origin) / this.sr;
+      const limit = final ? Infinity : winEndSec - this.marginSec;
+      let maxStart = this.committedUntil;
+      for (const n of notes.sort((a, b) => a.start - b.start)) {
+        const start = n.start + winStartSec, end = n.end + winStartSec;
+        if (start < this.committedUntil - 1e-6 || start >= limit || start < 0) continue;
+        const id = this.nextId++;
+        this.emit({ type: 'noteOn', id, midi: n.midi, velocity: n.velocity, time: start });
+        this.emit({ type: 'noteOff', id, midi: n.midi, velocity: n.velocity, time: Math.min(end, winEndSec) });
+        maxStart = Math.max(maxStart, start + 1e-3);
+      }
+      this.committedUntil = final ? winEndSec : Math.max(this.committedUntil, Math.min(limit, winEndSec));
+      void maxStart;
+    } finally {
+      this.running = false;
+      if (this.pending) { this.pending = false; await this.run(true); }
+    }
+  }
+}

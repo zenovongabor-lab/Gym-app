@@ -128,7 +128,7 @@ export async function startCapture() {
   useAudio.getState().set({ source: 'display' });
   await audioEngine.startDisplay();
 }
-export function setMode(mode: 'notes' | 'song') {
+export function setMode(mode: 'notes' | 'song' | 'ai') {
   useAudio.getState().set({ mode });
   audioEngine.setMode(mode);
   useLive.getState().setActive({});
@@ -176,7 +176,7 @@ export async function record() {
   const p = getPlayer();
   if (useAudio.getState().mode === 'song') useSong.getState().set({ segments: [], current: null });
   void p;
-  if (useAudio.getState().mode === 'notes') proj().checkpoint(); // one undo step for the whole take
+  if (useAudio.getState().mode !== 'song') proj().checkpoint(); // one undo step for the whole take
   const bpm = proj().bpm;
   const startBeat = tr().position;
   const t0 = audioEngine.beginTake();
@@ -191,7 +191,7 @@ export async function stop() {
   const st = tr().status;
   if (st === 'recording' && rec) {
     metronome?.stop();
-    const flushed = new Promise<void>((res) => { const off = audioEngine.events.on('flushed', () => { off(); res(); }); setTimeout(res, 600); });
+    const flushed = new Promise<void>((res) => { const off = audioEngine.events.on('flushed', () => { off(); res(); }); setTimeout(res, useAudio.getState().mode === 'ai' ? 20000 : 600); });
     const audio = audioEngine.endTake();
     await flushed;
     const blob = await audio;

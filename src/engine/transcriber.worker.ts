@@ -1,12 +1,16 @@
+import './workerShim';
 /// <reference lib="webworker" />
 import { ChordEngine } from './ChordEngine';
+import { LiveNeural, NeuralTranscriber } from './NeuralTranscriber';
 import { TranscriptionEngine } from './TranscriptionEngine';
 import type { AudioChunk, FromWorker, ToWorker } from './protocol';
 import type { TranscriptionEvent } from './events';
 
 let engine: TranscriptionEngine | null = null;
 let chords: ChordEngine | null = null;
-let mode: 'notes' | 'song' = 'notes';
+let mode: 'notes' | 'song' | 'ai' = 'notes';
+let neural: NeuralTranscriber | null = null;
+let live: LiveNeural | null = null;
 const post = (m: FromWorker) => (self as unknown as Worker).postMessage(m);
 
 self.onmessage = (ev: MessageEvent<ToWorker>) => {
@@ -16,15 +20,29 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
       engine = new TranscriptionEngine(m.sampleRate, (event: TranscriptionEvent) => post({ type: 'event', event }), m.settings);
       // audio arrives straight from the AudioWorklet, never touching the main thread
       chords = new ChordEngine({ sampleRate: m.sampleRate, gateDb: m.settings.gateDb }, (event: TranscriptionEvent) => post({ type: 'event', event }));
-      m.port.onmessage = (e: MessageEvent<AudioChunk>) => (mode === 'song' ? chords?.push(e.data.d, e.data.s) : engine?.push(e.data.d, e.data.s));
+      neural = new NeuralTranscriber(m.modelUrl);
+      live = new LiveNeural(m.sampleRate, neural, (event) => post({ type: 'event', event }));
+      m.port.onmessage = (e: MessageEvent<AudioChunk>) => {
+        if (mode === 'song') chords?.push(e.data.d, e.data.s);
+        else if (mode === 'ai') live?.push(e.data.d, e.data.s);
+        else engine?.push(e.data.d, e.data.s);
+      };
       post({ type: 'ready' });
       break;
     }
-    case 'setMode': mode = m.mode; break;
+    case 'setMode': mode = m.mode; if (mode === 'ai') void neural?.init().catch((e) => console.error('neural init failed', e)); break;
     case 'configure': engine?.configure(m.settings); if (m.settings.gateDb !== undefined) chords?.configure(m.settings.gateDb); break;
-    case 'reset': engine?.reset(m.originFrame); chords?.reset(m.originFrame); break;
-    case 'flush': engine?.flush(); chords?.flush(); post({ type: 'flushed' }); break;
+    case 'reset': engine?.reset(m.originFrame); chords?.reset(m.originFrame); live?.reset(m.originFrame); break;
+    case 'flush': engine?.flush(); chords?.flush(); void (async () => { if (mode === 'ai') await live?.run(true); post({ type: 'flushed' }); })(); break;
     case 'analyzeFile': {
+      if (m.engine === 'ai') {
+        void (async () => {
+          const nn = new NeuralTranscriber(m.modelUrl);
+          const notes = await nn.transcribe(m.samples, m.sampleRate, {}, (p) => post({ type: 'fileProgress', jobId: m.jobId, progress: p }));
+          post({ type: 'fileResult', jobId: m.jobId, notes });
+        })().catch((err) => { console.error(err); post({ type: 'fileResult', jobId: m.jobId, notes: [] }); });
+        break;
+      }
       const out: { midi: number; start: number; end: number; velocity: number }[] = [];
       const open = new Map<number, { midi: number; start: number; velocity: number }>();
       const eng = new TranscriptionEngine(m.sampleRate, (e) => {

@@ -14,12 +14,14 @@ interface AudioState {
   mode: 'notes' | 'song' | 'ai' | 'analyse';
   sampleRate: number;
   settings: EngineSettings;
+  /** Song analysis: run the voice-removal step first (turn off for solo piano / instrumentals) */
+  removeVoice: boolean;
   latencyMs: number;
   set(p: Partial<Omit<AudioState, 'set'>>): void;
 }
 
 export const useAudio = create<AudioState>((set) => ({
   status: 'off', error: null, devices: [], deviceId: '', channels: 0, channelMode: 'mix', source: 'mic', mode: 'notes', sampleRate: 0,
-  settings: DEFAULT_SETTINGS, latencyMs: 0,
+  settings: DEFAULT_SETTINGS, latencyMs: 0, removeVoice: true,
   set: (p) => set(p),
 }));

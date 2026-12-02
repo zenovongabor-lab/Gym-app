@@ -72,6 +72,7 @@ function InputPanel({ onClose }: { onClose: () => void }) {
   const { devices, deviceId, channelMode, settings, status, error, channels, sampleRate, latencyMs } = useAudio();
   const ref = useRef<HTMLDivElement>(null);
   const [aiSens, setAiSens] = useState(audioEngine.aiSensitivity);
+  const removeVoice = useAudio((s) => s.removeVoice);
   useEffect(() => {
     const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
     setTimeout(() => window.addEventListener('mousedown', h));
@@ -93,6 +94,13 @@ function InputPanel({ onClose }: { onClose: () => void }) {
         {(['mix', 'left', 'right'] as ChannelMode[]).map((m) => (
           <IconButton key={m} active={channelMode === m} onClick={() => { useAudio.getState().set({ channelMode: m }); audioEngine.setChannelMode(m); }} className="!h-7 capitalize">{m === 'mix' ? 'Mono mix' : m}</IconButton>
         ))}
+      </div>
+      <div className="rounded-md border border-line p-2.5 space-y-2">
+        <label className="flex items-center gap-2 cursor-pointer">
+          <input type="checkbox" checked={removeVoice} onChange={(e) => useAudio.getState().set({ removeVoice: e.target.checked })} className="accent-[#ff4d5e]" />
+          <span><b>Song mode:</b> remove the voice first</span>
+        </label>
+        <IconButton className="!h-7 w-full" onClick={() => { useAudio.getState().set({ removeVoice: false }); setAiSens(0.85); audioEngine.setAiSensitivity(0.85); }} title="No voice removal, high sensitivity for dense notes">Preset: solo piano / instrumental</IconButton>
       </div>
       <Slider label="AI Notes sensitivity" value={aiSens} min={0} max={1} step={0.05} onChange={(v) => { setAiSens(v); audioEngine.setAiSensitivity(v); }} format={(v) => (v < 0.35 ? 'strict — few false notes' : v > 0.75 ? 'detect everything — many false notes' : 'balanced')} />
       <Slider label="Live mode sensitivity" value={settings.sensitivity} min={0} max={1} step={0.05} onChange={(v) => set({ sensitivity: v })} format={(v) => (v < 0.35 ? 'strict' : v > 0.65 ? 'permissive' : 'balanced')} />

@@ -205,7 +205,7 @@ export async function stop() {
     if (mode === 'analyse') {
       tr().set({ status: 'idle', position: pos, takeAudio: blob });
       if (!blob) { if (!song) useProject.setState((s) => ({ past: s.past.slice(0, -1) })); flash('No audio was recorded.'); return; }
-      try { const { mono, sr } = await audioEngine.decodeToMono(await blob.arrayBuffer()); await analyseSong(mono, sr, 'your recording', true, startBeat); }
+      try { const { mono, sr } = await audioEngine.decodeToMono(await blob.arrayBuffer()); await analyseSong(mono, sr, 'your recording', useAudio.getState().removeVoice, startBeat); }
       catch (e) { flash(`Could not analyse the recording: ${e instanceof Error ? e.message : String(e)}`, 8000); }
       return;
     }
@@ -318,7 +318,7 @@ export async function transcribeFile(file: File) {
   try {
     flash(`Reading ${file.name}…`, 120000);
     const { mono, sr } = await audioEngine.decodeToMono(await file.arrayBuffer());
-    await analyseSong(mono, sr, file.name, true, proj().notes.length ? tr().position : 0);
+    await analyseSong(mono, sr, file.name, useAudio.getState().removeVoice, proj().notes.length ? tr().position : 0);
   } catch (e) {
     flash(`Could not analyse file: ${e instanceof Error ? e.message : String(e)}`, 8000);
   }

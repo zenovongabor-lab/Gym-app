@@ -12,6 +12,9 @@ export class Player {
   private scheduledUpTo = 0; // beat
   private bpm = 120;
   private getNotes: () => Note[];
+  private sortedFor: Note[] | null = null;
+  private sorted: Note[] = [];
+  private idx = 0;
   playing = false;
 
   constructor(ctx: AudioContext, getNotes: () => Note[]) { this.ctx = ctx; this.getNotes = getNotes; }
@@ -23,7 +26,7 @@ export class Player {
     this.master ??= createMaster(this.ctx);
     this.voices = this.ctx.createGain();
     this.voices.connect(this.master);
-    this.bpm = bpm; this.pos0 = fromBeat; this.scheduledUpTo = fromBeat;
+    this.bpm = bpm; this.pos0 = fromBeat; this.scheduledUpTo = fromBeat; this.sortedFor = null;
     this.t0 = this.ctx.currentTime + 0.06;
     this.playing = true;
     this.pump();
@@ -55,14 +58,22 @@ export class Player {
     }
   }
 
+  /** Schedule 0.6 s ahead: a stall of the page (heavy redraw, GC, slow PC) shorter than that cannot make notes late. */
   private pump() {
     if (!this.playing || !this.voices) return;
     const spb = 60 / this.bpm;
-    const horizon = this.pos0 + (this.ctx.currentTime + 0.18 - this.t0) / spb;
-    for (const n of this.getNotes()) {
-      if (n.start >= this.scheduledUpTo && n.start < horizon) {
-        scheduleNote(this.ctx, this.voices, n.midi, n.velocity, this.t0 + (n.start - this.pos0) * spb, n.duration * spb);
-      }
+    const horizon = this.pos0 + (this.ctx.currentTime + 0.6 - this.t0) / spb;
+    const notes = this.getNotes();
+    if (this.sortedFor !== notes) { // notes changed (or first run): re-sort and find where we are
+      this.sortedFor = notes;
+      this.sorted = [...notes].sort((a, b) => a.start - b.start);
+      let lo = 0, hi = this.sorted.length;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (this.sorted[mid].start < this.scheduledUpTo) lo = mid + 1; else hi = mid; }
+      this.idx = lo;
+    }
+    while (this.idx < this.sorted.length && this.sorted[this.idx].start < horizon) {
+      const n = this.sorted[this.idx++];
+      scheduleNote(this.ctx, this.voices, n.midi, n.velocity, this.t0 + (n.start - this.pos0) * spb, n.duration * spb);
     }
     this.scheduledUpTo = Math.max(this.scheduledUpTo, horizon);
   }

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useCanvas } from '../lib/useCanvas';
 import { useProject, snapBeat } from '../store/project';
 import { useLive } from '../store/live';
@@ -35,10 +35,11 @@ export function PianoRoll() {
   const bpm = useProject((s) => s.bpm);
   const ppb = useView((s) => s.pxPerBeat);
   const rowH = useView((s) => s.rowH);
-  const position = useTransport((s) => s.position);
+  // coarse (8-beat steps) so the scroll extent follows the cursor without re-rendering this component every frame
+  const positionStep = useTransport((s) => Math.ceil(s.position / 8) * 8);
 
   // content size (scroll extents) --------------------------------------------------------
-  const end = Math.max(position, notes.reduce((m, n) => Math.max(m, n.start + n.duration), 0));
+  const end = Math.max(positionStep, useMemo(() => notes.reduce((m, n) => Math.max(m, n.start + n.duration), 0), [notes]));
   const totalW = KEY_W + Math.max(size.w - KEY_W, (end + 24) * ppb);
   const totalH = RULER_H + ROWS * rowH;
 

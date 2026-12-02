@@ -126,6 +126,7 @@ export class AudioEngine {
       this.stream.getAudioTracks()[0].addEventListener('ended', () => void this.stop());
       this.worker.postMessage({ type: 'setMode', mode: this.mode } satisfies ToWorker);
       this.worker.postMessage({ type: 'aiConfig', sensitivity: this.aiSensitivity } satisfies ToWorker);
+      if (this.aiEngine === 'piano') this.setAiEngine('piano');
       this.events.emit('status', { state: 'listening' });
     }
   }
@@ -145,6 +146,8 @@ export class AudioEngine {
     this.node?.port.postMessage({ type: 'mode', mode });
   }
 
+  aiEngine: 'general' | 'piano' = 'general';
+  setAiEngine(e: 'general' | 'piano') { this.aiEngine = e; this.post({ type: 'aiEngine', engine: e, modelUrl: this.baseUrl('models/piano/piano_note.onnx'), ortBase: this.baseUrl('ort/') }); }
   aiSensitivity = 0.65;
   setAiSensitivity(v: number) { this.aiSensitivity = v; this.post({ type: 'aiConfig', sensitivity: v }); }
 

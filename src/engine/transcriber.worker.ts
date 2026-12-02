@@ -2,6 +2,7 @@ import './workerShim';
 /// <reference lib="webworker" />
 import { ChordEngine } from './ChordEngine';
 import { LiveNeural, NeuralTranscriber, neuralOptionsFor } from './NeuralTranscriber';
+import { PianoLive } from './piano/PianoLive';
 import { TranscriptionEngine } from './TranscriptionEngine';
 import type { AudioChunk, FromWorker, ToWorker } from './protocol';
 import type { TranscriptionEvent } from './events';
@@ -28,6 +29,14 @@ self.onmessage = (ev: MessageEvent<ToWorker>) => {
         else engine?.push(e.data.d, e.data.s);
       };
       post({ type: 'ready' });
+      break;
+    }
+    case 'aiEngine': {
+      if (!live || !neural) break;
+      if (m.engine === 'piano') {
+        const pl = new PianoLive(m.modelUrl, m.ortBase);
+        pl.init().then(() => live?.setTranscriber(pl)).catch((e) => { console.error('piano live unavailable, using general engine', e); live?.setTranscriber(neural!); });
+      } else live.setTranscriber(neural);
       break;
     }
     case 'aiConfig': if (neural) neural.opts = neuralOptionsFor(m.sensitivity); break;

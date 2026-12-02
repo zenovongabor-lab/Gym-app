@@ -102,8 +102,8 @@ function InputPanel({ onClose }: { onClose: () => void }) {
           <span><b>Song mode:</b> remove the voice first</span>
         </label>
         <label className="block">
-          <Label>Song mode transcription engine</Label>
-          <select value={engine} onChange={(e) => useAudio.getState().set({ engine: e.target.value as 'general' | 'piano', ...(e.target.value === 'piano' ? { removeVoice: false } : {}) })} className="mt-1 w-full h-8 bg-black/40 border border-line rounded-md px-2 outline-none" data-testid="engine">
+          <Label>Neural transcription engine (AI Live &amp; Song)</Label>
+          <select value={engine} onChange={(e) => { useAudio.getState().set({ engine: e.target.value as 'general' | 'piano', ...(e.target.value === 'piano' ? { removeVoice: false } : {}) }); audioEngine.setAiEngine(e.target.value as 'general' | 'piano'); }} className="mt-1 w-full h-8 bg-black/40 border border-line rounded-md px-2 outline-none" data-testid="engine">
             <option value="general">General — songs, bands, voice, any instrument</option>
             <option value="piano">Piano specialist — solo piano (most accurate)</option>
           </select>

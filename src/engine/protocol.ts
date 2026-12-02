@@ -3,6 +3,7 @@ import type { EngineSettings, TranscriptionEvent } from './events';
 export type ToWorker =
   | { type: 'init'; sampleRate: number; settings: EngineSettings; port: MessagePort; modelUrl: string }
   | { type: 'aiConfig'; sensitivity: number }
+  | { type: 'aiEngine'; engine: 'general' | 'piano'; modelUrl: string; ortBase: string }
   | { type: 'setMode'; mode: 'notes' | 'song' | 'ai' }
   | { type: 'configure'; settings: Partial<EngineSettings> }
   | { type: 'reset'; originFrame: number }

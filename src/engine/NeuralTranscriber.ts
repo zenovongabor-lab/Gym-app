@@ -1,5 +1,6 @@
 import * as tf from '@tensorflow/tfjs';
 import { BasicPitch, noteFramesToTime, outputToNotesPoly } from '@spotify/basic-pitch';
+import { refineOnsets, suppressHarmonicGhosts } from './postprocess';
 
 /**
  * Neural polyphonic transcription (Spotify Basic Pitch, Apache-2.0) – handles mixed audio, voice and instruments,
@@ -7,6 +8,8 @@ import { BasicPitch, noteFramesToTime, outputToNotesPoly } from '@spotify/basic-
  * The model runs at 22.05 kHz; results are note events with onset, duration and amplitude.
  */
 export interface NeuralNote { midi: number; start: number; end: number; velocity: number; }
+/** anything that turns audio into notes (general model or piano specialist) */
+export interface NoteTranscriber { transcribe(audio: Float32Array, sr: number): Promise<NeuralNote[]>; backend: string; }
 
 const MODEL_SR = 22050;
 
@@ -36,7 +39,7 @@ export function neuralOptionsFor(sensitivity: number): Required<NeuralOptions> {
   return { onset: 0.7 - 0.5 * s, frame: 0.45 - 0.3 * s, minLenFrames: Math.round(10 - 5 * s), minAmp: 0.5 - 0.4 * s };
 }
 
-export class NeuralTranscriber {
+export class NeuralTranscriber implements NoteTranscriber {
   private bp: BasicPitch | null = null;
   backend = 'none';
   opts: NeuralOptions = neuralOptionsFor(0.65);
@@ -59,10 +62,12 @@ export class NeuralTranscriber {
     // the model reports in batches: accumulate them all
     await this.bp!.evaluateModel(pcm, (f, o) => { frames = frames.concat(f); onsets = onsets.concat(o); }, (p) => progress?.(p));
     const events = outputToNotesPoly(frames, onsets, opts.onset ?? 0.5, opts.frame ?? 0.35, opts.minLenFrames ?? 8, true, null, null, true);
-    return noteFramesToTime(events).filter((n) => n.amplitude >= (opts.minAmp ?? 0.45) && n.pitchMidi >= 28 && n.pitchMidi <= 100).map((n) => ({
+    const raw = noteFramesToTime(events).filter((n) => n.amplitude >= (opts.minAmp ?? 0.45) && n.pitchMidi >= 28 && n.pitchMidi <= 100).map((n) => ({
       midi: n.pitchMidi, start: n.startTimeSeconds, end: n.startTimeSeconds + n.durationSeconds,
       velocity: Math.max(1, Math.min(127, Math.round(28 + n.amplitude * 120))),
     }));
+    // 1) put every start on the real attack in the audio, 2) drop overtones that were reported as notes
+    return suppressHarmonicGhosts(refineOnsets(raw, pcm, MODEL_SR));
   }
 }
 
@@ -80,11 +85,13 @@ export class LiveNeural {
   private sinceRun = 0;
   private nextId = 1;
 
-  constructor(private sr: number, private nn: NeuralTranscriber, private emit: (e: { type: 'noteOn'; id: number; midi: number; velocity: number; time: number } | { type: 'noteOff'; id: number; midi: number; time: number; velocity: number }) => void, windowSec = 30, private marginSec = 2.2) {
+  constructor(private sr: number, private nn: NoteTranscriber, private emit: (e: { type: 'noteOn'; id: number; midi: number; velocity: number; time: number } | { type: 'noteOff'; id: number; midi: number; time: number; velocity: number }) => void, windowSec = 30, private marginSec = 2.2) {
     this.buf = new Float32Array(Math.round(sr * windowSec));
   }
 
   private active = false;
+  setTranscriber(t: NoteTranscriber) { this.nn = t; }
+
   reset(originFrame: number) { this.origin = originFrame; this.committedUntil = 0; this.active = true; this.sinceRun = 0; }
 
   push(chunk: Float32Array, startFrame: number) {

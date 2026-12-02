@@ -201,6 +201,57 @@ export class AudioEngine {
     return jobId;
   }
 
+  // --------------------------------------------------------------- song analysis (voice removal + neural transcription)
+  async decodeToMono(data: ArrayBuffer): Promise<{ mono: Float32Array; sr: number }> {
+    const ctx = this.ensureContext();
+    const buf = await ctx.decodeAudioData(data);
+    const mono = new Float32Array(buf.length);
+    for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < mono.length; i++) mono[i] += d[i] / buf.numberOfChannels; }
+    return { mono, sr: buf.sampleRate };
+  }
+
+  /** High-quality resample to 44.1 kHz (what the separation model expects) using the browser's own resampler. */
+  async resampleTo44k(mono: Float32Array, sr: number): Promise<Float32Array> {
+    if (sr === 44100) return mono;
+    const off = new OfflineAudioContext(1, Math.ceil((mono.length * 44100) / sr), 44100);
+    const b = off.createBuffer(1, mono.length, sr);
+    b.copyToChannel(mono as Float32Array<ArrayBuffer>, 0);
+    const src = off.createBufferSource(); src.buffer = b; src.connect(off.destination); src.start();
+    return (await off.startRendering()).getChannelData(0).slice();
+  }
+
+  private baseUrl(path: string) { return new URL(`${import.meta.env.BASE_URL}${path}`, document.baseURI).href; }
+
+  separate(pcm44k: Float32Array, onProgress: (p: number, stage: string) => void): Promise<{ vocals: Float32Array; instrumental: Float32Array; provider: string }> {
+    return new Promise((resolve, reject) => {
+      const w = new Worker(new URL('./separation/separate.worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent) => {
+        const m = e.data;
+        if (m.type === 'progress') onProgress(m.p, m.stage);
+        else if (m.type === 'done') { w.terminate(); resolve(m); }
+        else if (m.type === 'error') { w.terminate(); reject(new Error(m.message)); }
+      };
+      w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'Separation worker crashed')); };
+      const copy = pcm44k.slice();
+      w.postMessage({ type: 'separate', pcm: copy, modelUrl: this.baseUrl('models/uvr/UVR-MDX-NET-Voc_FT.onnx'), ortBase: this.baseUrl('ort/') }, [copy.buffer]);
+    });
+  }
+
+  /** Neural transcription of a PCM buffer in a throw-away worker. Times are seconds from the start of `mono`. */
+  analysePcm(mono: Float32Array, sr: number, onProgress?: (p: number) => void): Promise<{ midi: number; start: number; end: number; velocity: number }[]> {
+    return new Promise((resolve) => {
+      const w = new Worker(new URL('./transcriber.worker.ts', import.meta.url), { type: 'module' });
+      const jobId = ++this.jobId;
+      w.onmessage = (e: MessageEvent<FromWorker>) => {
+        const m = e.data;
+        if (m.type === 'fileProgress') onProgress?.(m.progress);
+        if (m.type === 'fileResult') { w.terminate(); resolve(m.notes); }
+      };
+      const copy = mono.slice();
+      w.postMessage({ type: 'analyzeFile', jobId, samples: copy, sampleRate: sr, settings: this.settings, engine: 'ai', modelUrl: this.modelUrl(), aiSensitivity: this.aiSensitivity } satisfies ToWorker, [copy.buffer]);
+    });
+  }
+
   private post(m: ToWorker, transfer: Transferable[] = []) { this.worker?.postMessage(m, transfer); }
 
   private onWorker(m: FromWorker) {

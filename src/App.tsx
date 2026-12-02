@@ -8,6 +8,8 @@ import { InputBar } from './components/InputPanel';
 import { EditToolbar } from './components/EditToolbar';
 import { SongView } from './components/SongView';
 import { useAudio } from './store/audio';
+import { SoundPicker } from './components/SoundPicker';
+import './store/sound';
 import { Updater } from './components/Updater';
 import { AnalysisPanel } from './components/AnalysisPanel';
 import { useProject } from './store/project';
@@ -71,7 +73,8 @@ export default function App() {
   useEffect(() => initStudio(), []);
   useShortcuts();
   const empty = useProject((s) => s.notes.length === 0);
-  const song = useAudio((s) => s.mode) === 'song';
+  const audioMode = useAudio((s) => s.mode);
+  const song = audioMode === 'song';
   return (
     <div className="h-full flex flex-col">
       <header className="flex items-center gap-4 px-4 py-2 border-b border-line bg-panel">
@@ -82,6 +85,7 @@ export default function App() {
           <span className="font-semibold tracking-tight text-[15px]">ChordLab</span>
         </div>
         <div className="flex-1 min-w-0"><RecordingController /></div>
+        <SoundPicker />
         <InputBar />
         <Updater />
       </header>
@@ -96,9 +100,7 @@ export default function App() {
         {empty && (
           <div className="pointer-events-none absolute inset-0 grid place-items-center">
             <div className="text-center text-muted text-[13px] leading-relaxed max-w-sm">
-              <div className="text-fg text-[15px] font-medium mb-1">Play something.</div>
-              Press <b className="text-accent">Record</b> (or <kbd className="px-1 border border-line rounded">R</kbd>), then play an instrument near your microphone.
-              Notes appear here live; chords are named above the keyboard.
+              {audioMode === 'analyse' ? (<><div className="text-fg text-[15px] font-medium mb-1">Song analysis</div>1) click <b className="text-accent">Capture audio</b> · 2) press <b className="text-accent">Record</b> and play the song from its start · 3) press <b className="text-accent">Stop</b>.<br />The app removes the voice, then writes the music notes (red) and the voice notes (blue) at their exact times. You can also use <b>File ▸ Transcribe audio file</b>.</>) : (<><div className="text-fg text-[15px] font-medium mb-1">Play something.</div>Press <b className="text-accent">Record</b> (or <kbd className="px-1 border border-line rounded">R</kbd>), then play an instrument near your microphone. Notes appear here live; chords are named above the keyboard.</>)}
             </div>
           </div>
         )}

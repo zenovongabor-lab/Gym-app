@@ -88,7 +88,13 @@ app.whenReady().then(() => {
     if (p === '/' || p === '') p = '/index.html';
     const file = path.normalize(path.join(DIST, p));
     if (!file.startsWith(DIST)) return new Response('forbidden', { status: 403 });
-    return net.fetch(pathToFileURL(file).toString());
+    return net.fetch(pathToFileURL(file).toString()).then((r) => {
+      const h = new Headers(r.headers);
+      h.set('Cross-Origin-Opener-Policy', 'same-origin');
+      h.set('Cross-Origin-Embedder-Policy', 'require-corp');
+      h.set('Cross-Origin-Resource-Policy', 'same-origin');
+      return new Response(r.body, { status: r.status, headers: h });
+    });
   });
 
   const ses = session.defaultSession;

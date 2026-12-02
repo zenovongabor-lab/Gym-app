@@ -4,7 +4,7 @@ import { useProject, snapBeat } from '../store/project';
 import { useLive } from '../store/live';
 import { useTransport } from '../store/transport';
 import { useView, KEY_W } from '../store/view';
-import { C, noteColor } from '../lib/theme';
+import { C, noteColor, voiceColor } from '../lib/theme';
 import { GRID_BEATS, type Note } from '../lib/types';
 import { isBlackKey, MAX_MIDI, MIN_MIDI, noteName, octaveOf, pitchClass } from '../lib/music';
 import { auditionNote, seek } from '../app/studio';
@@ -142,11 +142,11 @@ export function PianoRoll() {
     }
 
     // notes
-    const drawNote = (n: { midi: number; start: number; duration: number; velocity: number }, sel: boolean, liveNote = false) => {
+    const drawNote = (n: { midi: number; start: number; duration: number; velocity: number; track?: string }, sel: boolean, liveNote = false) => {
       const x = xOf(n.start, P, sx), y = yOf(n.midi, R, sy), nw = Math.max(3, n.duration * P - 1);
       if (x + nw < KEY_W || x > w || y + R < RULER_H || y > h) return;
       const x0 = Math.max(x, KEY_W);
-      ctx.fillStyle = liveNote ? C.accentHot : noteColor(n.velocity, sel);
+      ctx.fillStyle = liveNote ? C.accentHot : n.track === 'voice' ? voiceColor(n.velocity, sel) : noteColor(n.velocity, sel);
       if (liveNote) { ctx.shadowColor = C.accent; ctx.shadowBlur = 12; }
       ctx.beginPath(); ctx.roundRect(x0, y + 1, nw - (x0 - x), R - 2, 3); ctx.fill();
       ctx.shadowBlur = 0;

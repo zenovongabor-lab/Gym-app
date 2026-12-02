@@ -11,7 +11,7 @@ interface AudioState {
   channels: number;
   channelMode: ChannelMode;
   source: 'mic' | 'display';
-  mode: 'notes' | 'song' | 'ai';
+  mode: 'notes' | 'song' | 'ai' | 'analyse';
   sampleRate: number;
   settings: EngineSettings;
   latencyMs: number;

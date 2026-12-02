@@ -4,7 +4,7 @@ import { useProject } from '../store/project';
 import { useLive } from '../store/live';
 import { useTransport } from '../store/transport';
 import { useView, KEY_W } from '../store/view';
-import { C, noteColor } from '../lib/theme';
+import { C, noteColor, voiceColor } from '../lib/theme';
 import type { Note } from '../lib/types';
 
 const PAD_T = 14, PAD_B = 6, BAR_W = 4;
@@ -55,7 +55,7 @@ export function VelocityLane() {
       if (x < KEY_W - BAR_W || x > w) continue;
       const bh = Math.max(2, innerH * (n.velocity / 127));
       const sel = selection.has(n.id);
-      ctx.fillStyle = noteColor(n.velocity, sel);
+      ctx.fillStyle = n.track === 'voice' ? voiceColor(n.velocity, sel) : noteColor(n.velocity, sel);
       ctx.fillRect(Math.round(Math.max(KEY_W, x)), PAD_T + innerH - bh, BAR_W, bh);
       ctx.fillStyle = sel ? '#fff' : 'rgba(255,255,255,0.35)';
       ctx.fillRect(Math.round(Math.max(KEY_W, x)), PAD_T + innerH - bh, BAR_W, 2);

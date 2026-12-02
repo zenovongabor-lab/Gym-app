@@ -34,9 +34,9 @@ export function InputBar() {
   return (
     <div className="flex items-center gap-2">
       <div className="flex rounded-md border border-line overflow-hidden" role="group" aria-label="Mode">
-        {(['notes', 'ai', 'song'] as const).map((m) => (
-          <button key={m} onClick={() => setMode(m)} data-testid={`mode-${m}`} title={m === 'notes' ? 'Instant notes for one instrument (piano roll, ~0.2 s delay)' : m === 'ai' ? 'AI transcription of ANY audio: full songs, vocals, band (piano roll, ~3 s delay)' : 'Chord timeline for full songs'}
-            className={`h-8 px-2.5 text-[12px] font-medium ${mode === m ? 'bg-accent/20 text-accent' : 'text-muted hover:text-fg'}`}>{m === 'notes' ? 'Live' : m === 'ai' ? 'AI Notes' : 'Chords'}</button>
+        {(['notes', 'ai', 'analyse', 'song'] as const).map((m) => (
+          <button key={m} onClick={() => setMode(m)} data-testid={`mode-${m}`} title={m === 'notes' ? 'Instant notes for one instrument (piano roll, ~0.2 s delay)' : m === 'ai' ? 'AI transcription while it plays (any audio, ~3 s delay, voice NOT removed)' : m === 'analyse' ? 'BEST FOR SONGS: record the song, then the app removes the voice, transcribes the music and the voice separately, with exact timing' : 'Chord timeline for full songs'}
+            className={`h-8 px-2.5 text-[12px] font-medium ${mode === m ? 'bg-accent/20 text-accent' : 'text-muted hover:text-fg'}`}>{m === 'notes' ? 'Live' : m === 'ai' ? 'AI Live' : m === 'analyse' ? 'Song' : 'Chords'}</button>
         ))}
       </div>
       <IconButton onClick={() => (listening && source === 'display' ? stopListening() : startCapture())} active={listening && source === 'display'} title="Capture a browser tab or system audio (e.g. Spotify) — you keep hearing it on your headphones" data-testid="capture">

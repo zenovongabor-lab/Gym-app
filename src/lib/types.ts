@@ -9,6 +9,8 @@ export interface Note {
   /** original (as-played) timing, preserved so quantisation can be reverted */
   rawStart: number;
   rawDuration: number;
+  /** 'voice' = notes found in the separated vocal stem; default = music */
+  track?: 'music' | 'voice';
 }
 
 export type GridId = 'off' | '1/4' | '1/8' | '1/16' | '1/32';

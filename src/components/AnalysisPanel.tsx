@@ -18,7 +18,7 @@ export function AnalysisPanel() {
   }, [notes, recording]);
 
   const a = useMemo(() => {
-    const an = snap.map((n) => ({ midi: n.midi, start: n.start, duration: n.duration, velocity: n.velocity }));
+    const an = snap.filter((n) => n.track !== 'voice').map((n) => ({ midi: n.midi, start: n.start, duration: n.duration, velocity: n.velocity }));
     const key = detectKey(an);
     return {
       key, scale: detectScale(an, key), tempo: estimateTempo(an, bpm), meter: estimateTimeSignature(an),

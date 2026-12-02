@@ -52,7 +52,7 @@ function onChord(ev: Extract<TranscriptionEvent, { type: 'chord' }>) {
   const act: Record<number, number> = {};
   for (const pc of ev.pcs) act[60 + ((pc + 12 - 0) % 12)] = 90; // show chord tones around middle C
   useLive.getState().setActive(act);
-  const recording = tr().status === 'recording' && rec;
+  const recording = tr().status === 'recording' && rec && useAudio.getState().mode === 'song';
   let segs = song.segments;
   if (recording) {
     const last = segs[segs.length - 1];
@@ -128,9 +128,9 @@ export async function startCapture() {
   useAudio.getState().set({ source: 'display' });
   await audioEngine.startDisplay();
 }
-export function setMode(mode: 'notes' | 'song' | 'ai') {
+export function setMode(mode: 'notes' | 'song' | 'ai' | 'analyse') {
   useAudio.getState().set({ mode });
-  audioEngine.setMode(mode);
+  audioEngine.setMode(mode === 'analyse' ? 'song' : mode); // Song analysis: cheap live chord display while the audio is being recorded
   useLive.getState().setActive({});
   useSong.getState().set({ current: null });
 }
@@ -196,10 +196,19 @@ export async function stop() {
     await flushed;
     const blob = await audio;
     const pos = tr().position;
-    const song = useAudio.getState().mode === 'song';
+    const mode = useAudio.getState().mode;
+    const song = mode === 'song';
+    const startBeat = rec.startBeat;
     const added = song ? useSong.getState().segments.length : proj().notes.length - rec.hadNotes;
     rec = null;
     useLive.getState().setLive({});
+    if (mode === 'analyse') {
+      tr().set({ status: 'idle', position: pos, takeAudio: blob });
+      if (!blob) { if (!song) useProject.setState((s) => ({ past: s.past.slice(0, -1) })); flash('No audio was recorded.'); return; }
+      try { const { mono, sr } = await audioEngine.decodeToMono(await blob.arrayBuffer()); await analyseSong(mono, sr, 'your recording', true, startBeat); }
+      catch (e) { flash(`Could not analyse the recording: ${e instanceof Error ? e.message : String(e)}`, 8000); }
+      return;
+    }
     if (added <= 0) { // nothing recorded – drop the pointless undo step
       if (!song) useProject.setState((s) => ({ past: s.past.slice(0, -1) }));
       flash('Nothing was detected. Check the input level / device and try again.');
@@ -257,25 +266,56 @@ export function auditionNote(midi: number, velocity = 90, seconds = 0.5) {
 }
 
 // ------------------------------------------------------------------ analysis of audio files
+let analysing = false;
+
+/**
+ * Full song pipeline: (1) remove the voice with a neural separator, (2) transcribe the music, (3) transcribe the voice,
+ * (4) put every note on the timeline at its true time. Voice notes are tagged so they get their own colour.
+ */
+export async function analyseSong(mono: Float32Array, sr: number, label: string, removeVoice = true, baseBeat = 0) {
+  if (analysing) return flash('Already analysing — please wait.');
+  analysing = true;
+  try {
+    let music = mono, voice: Float32Array | null = null, rate = sr;
+    if (removeVoice) {
+      try {
+        flash('Preparing audio…', 120000);
+        const pcm = await audioEngine.resampleTo44k(mono, sr);
+        const sep = await audioEngine.separate(pcm, (p, stage) => flash(`${stage}… ${Math.round(p * 100)}%`, 600000));
+        music = sep.instrumental; voice = sep.vocals; rate = 44100;
+      } catch (e) {
+        flash(`Voice removal failed (${e instanceof Error ? e.message : e}). Transcribing the full mix instead.`, 9000);
+        await new Promise((r) => setTimeout(r, 1200));
+      }
+    }
+    flash('Transcribing the music…', 600000);
+    const mNotes = await audioEngine.analysePcm(music, rate, (p) => flash(`Transcribing the music… ${Math.round(p * 100)}%`, 600000));
+    let vNotes: typeof mNotes = [];
+    if (voice) {
+      flash('Transcribing the voice…', 600000);
+      vNotes = await audioEngine.analysePcm(voice, rate, (p) => flash(`Transcribing the voice… ${Math.round(p * 100)}%`, 600000));
+    }
+    const bpm = proj().bpm;
+    const toNote = (n: { midi: number; start: number; end: number; velocity: number }, track: 'music' | 'voice') => {
+      const start = baseBeat + (n.start * bpm) / 60;
+      const duration = Math.max(0.03, ((n.end - n.start) * bpm) / 60);
+      return { midi: n.midi, start, duration, velocity: n.velocity, rawStart: start, rawDuration: duration, track };
+    };
+    if (proj().past.length === 0 || tr().status !== 'idle') proj().checkpoint(); else proj().checkpoint();
+    proj().addNotes([...mNotes.map((n) => toNote(n, 'music')), ...vNotes.map((n) => toNote(n, 'voice'))]);
+    flash(`Done: ${mNotes.length} music notes${voice ? ` + ${vNotes.length} voice notes (blue)` : ''} from ${label}.`, 9000);
+  } finally {
+    analysing = false;
+  }
+}
+
 export async function transcribeFile(file: File) {
   try {
-    flash(`Analysing ${file.name}…`, 60000);
-    const jobId = await audioEngine.analyseFile(file);
-    const result = await new Promise<{ midi: number; start: number; end: number; velocity: number }[]>((resolve) => {
-      const offP = audioEngine.events.on('fileProgress', (p) => p.jobId === jobId && flash(`Analysing ${file.name}… ${Math.round(p.progress * 100)}%`, 60000));
-      const off = audioEngine.events.on('fileResult', (r) => { if (r.jobId === jobId) { off(); offP(); resolve(r.notes); } });
-    });
-    const bpm = proj().bpm;
-    const base = proj().notes.length ? tr().position : 0;
-    proj().checkpoint();
-    proj().addNotes(result.map((n) => {
-      const start = base + (n.start * bpm) / 60;
-      const duration = Math.max(0.03, ((n.end - n.start) * bpm) / 60);
-      return { midi: n.midi, start, duration, velocity: n.velocity, rawStart: start, rawDuration: duration };
-    }));
-    flash(`Transcribed ${result.length} notes from ${file.name}.`);
+    flash(`Reading ${file.name}…`, 120000);
+    const { mono, sr } = await audioEngine.decodeToMono(await file.arrayBuffer());
+    await analyseSong(mono, sr, file.name, true, proj().notes.length ? tr().position : 0);
   } catch (e) {
-    flash(`Could not analyse file: ${e instanceof Error ? e.message : String(e)}`, 7000);
+    flash(`Could not analyse file: ${e instanceof Error ? e.message : String(e)}`, 8000);
   }
 }
 

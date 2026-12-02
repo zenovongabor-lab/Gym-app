@@ -1,8 +1,19 @@
 /* ChordLab desktop shell (Electron). Serves the built web UI from a private app:// origin so AudioWorklet,
  * module workers and the neural model load exactly as in a browser, and wires up system-audio loopback capture. */
-const { app, BrowserWindow, protocol, session, desktopCapturer, net, Menu, shell } = require('electron');
+const { app, BrowserWindow, protocol, session, desktopCapturer, net, Menu, shell, dialog } = require('electron');
+const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+
+const logFile = () => path.join(app.getPath('userData'), 'chordlab-log.txt');
+function log(msg) { try { fs.appendFileSync(logFile(), `${new Date().toISOString()} ${msg}\n`); } catch { /* ignore */ } }
+function fatal(title, err) {
+  const text = `${title}\n\n${err && err.stack ? err.stack : String(err)}\n\nLog file: ${logFile()}`;
+  log(text);
+  try { dialog.showErrorBox('ChordLab — problem', text); } catch { /* ignore */ }
+}
+process.on('uncaughtException', (e) => fatal('Unexpected error', e));
+process.on('unhandledRejection', (e) => fatal('Unexpected error (promise)', e));
 
 const DIST = path.join(__dirname, '..', 'dist');
 protocol.registerSchemesAsPrivileged([
@@ -17,7 +28,10 @@ function createWindow() {
   });
   win.once('ready-to-show', () => win.show());
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  void win.loadURL('app://chordlab/index.html');
+  win.webContents.on('did-fail-load', (_e, code, desc, url) => fatal('The window failed to load', `${code} ${desc} ${url}`));
+  win.webContents.on('render-process-gone', (_e, d) => fatal('The window crashed', JSON.stringify(d)));
+  win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) log(`[renderer] ${msg}`); });
+  win.loadURL('app://chordlab/index.html').catch((e) => fatal('Could not open the app', e));
   if (process.env.CHORDLAB_SELFTEST) {
     win.webContents.on('console-message', (_e, level, msg) => { if (level >= 2) console.log('[renderer]', msg); });
     win.webContents.once('did-finish-load', () => setTimeout(async () => {
@@ -31,6 +45,7 @@ function createWindow() {
 }
 
 app.whenReady().then(() => {
+  log(`start v${app.getVersion()} electron ${process.versions.electron} ${process.platform}`);
   protocol.handle('app', (req) => {
     const u = new URL(req.url);
     let p = decodeURIComponent(u.pathname);

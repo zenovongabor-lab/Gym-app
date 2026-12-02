@@ -3,6 +3,8 @@ on:
   push:
     branches: [ 'claude/chordlab-audio-midi-transcription-wi82cb', main ]
   workflow_dispatch:
+permissions:
+  contents: write
 jobs:
   windows:
     runs-on: windows-latest
@@ -18,3 +20,13 @@ jobs:
           name: ChordLab-Windows
           path: |
             release/*.exe
+      - name: Publish installer to Releases
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="build-${{ github.run_number }}"
+          gh release create "$TAG" release/*.exe --target "${{ github.sha }}" --prerelease \
+            --title "ChordLab build ${{ github.run_number }}" \
+            --notes "Windows installer built from commit ${{ github.sha }}."

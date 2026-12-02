@@ -10,7 +10,7 @@ export interface PNote { midi: number; start: number; end: number; velocity: num
  * Genuine octave doublings are kept because a played octave is about as loud as its lower note.
  */
 export function suppressHarmonicGhosts(notes: PNote[]): PNote[] {
-  const INTERVALS: [number, number][] = [[12, 0.68], [19, 0.85], [24, 0.85], [28, 0.9], [31, 0.9], [34, 0.9]]; // [semitones, max loudness ratio of a ghost]
+  const INTERVALS: [number, number][] = [[12, 0.62], [19, 0.7], [24, 0.8], [28, 0.8], [31, 0.8], [34, 0.8]]; // [semitones, max loudness ratio of a ghost]; fitted on measured data: real chord tones sit at 0.65-0.87 of the lower note, ghosts at 0.53-0.72
   const byMidi = new Map<number, PNote[]>();
   for (const n of notes) { const a = byMidi.get(n.midi); a ? a.push(n) : byMidi.set(n.midi, [n]); }
   return notes.filter((b) => {

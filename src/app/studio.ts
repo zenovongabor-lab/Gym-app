@@ -282,7 +282,12 @@ export async function analyseSong(mono: Float32Array, sr: number, label: string,
         flash('Preparing audio…', 120000);
         const pcm = await audioEngine.resampleTo44k(mono, sr);
         const sep = await audioEngine.separate(pcm, (p, stage) => flash(`${stage}… ${Math.round(p * 100)}%`, 600000));
-        music = sep.instrumental; voice = sep.vocals; rate = 44100;
+        music = sep.instrumental; rate = 44100;
+        // only treat the vocal stem as a real voice when it carries a meaningful share of the energy
+        const rms = (a: Float32Array) => { let e = 0; for (let i = 0; i < a.length; i += 4) e += a[i] * a[i]; return Math.sqrt(e / (a.length / 4)); };
+        const share = rms(sep.vocals) / (rms(pcm) + 1e-9);
+        console.log('[song] vocal share', share.toFixed(3), 'provider', sep.provider);
+        if (share > 0.2) voice = sep.vocals; else flash('No singing voice detected — transcribing the music only.', 5000);
       } catch (e) {
         flash(`Voice removal failed (${e instanceof Error ? e.message : e}). Transcribing the full mix instead.`, 9000);
         await new Promise((r) => setTimeout(r, 1200));

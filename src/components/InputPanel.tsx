@@ -73,6 +73,7 @@ function InputPanel({ onClose }: { onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   const [aiSens, setAiSens] = useState(audioEngine.aiSensitivity);
   const removeVoice = useAudio((s) => s.removeVoice);
+  const engine = useAudio((s) => s.engine);
   useEffect(() => {
     const h = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && onClose();
     setTimeout(() => window.addEventListener('mousedown', h));
@@ -100,7 +101,13 @@ function InputPanel({ onClose }: { onClose: () => void }) {
           <input type="checkbox" checked={removeVoice} onChange={(e) => useAudio.getState().set({ removeVoice: e.target.checked })} className="accent-[#ff4d5e]" />
           <span><b>Song mode:</b> remove the voice first</span>
         </label>
-        <IconButton className="!h-7 w-full" onClick={() => { useAudio.getState().set({ removeVoice: false }); setAiSens(0.85); audioEngine.setAiSensitivity(0.85); }} title="No voice removal, high sensitivity for dense notes">Preset: solo piano / instrumental</IconButton>
+        <label className="block">
+          <Label>Song mode transcription engine</Label>
+          <select value={engine} onChange={(e) => useAudio.getState().set({ engine: e.target.value as 'general' | 'piano', ...(e.target.value === 'piano' ? { removeVoice: false } : {}) })} className="mt-1 w-full h-8 bg-black/40 border border-line rounded-md px-2 outline-none" data-testid="engine">
+            <option value="general">General — songs, bands, voice, any instrument</option>
+            <option value="piano">Piano specialist — solo piano (most accurate)</option>
+          </select>
+        </label>
       </div>
       <Slider label="AI Notes sensitivity" value={aiSens} min={0} max={1} step={0.05} onChange={(v) => { setAiSens(v); audioEngine.setAiSensitivity(v); }} format={(v) => (v < 0.35 ? 'strict — few false notes' : v > 0.75 ? 'detect everything — many false notes' : 'balanced')} />
       <Slider label="Live mode sensitivity" value={settings.sensitivity} min={0} max={1} step={0.05} onChange={(v) => set({ sensitivity: v })} format={(v) => (v < 0.35 ? 'strict' : v > 0.65 ? 'permissive' : 'balanced')} />

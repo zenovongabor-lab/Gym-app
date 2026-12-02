@@ -210,10 +210,11 @@ export class AudioEngine {
     return { mono, sr: buf.sampleRate };
   }
 
-  /** High-quality resample to 44.1 kHz (what the separation model expects) using the browser's own resampler. */
-  async resampleTo44k(mono: Float32Array, sr: number): Promise<Float32Array> {
-    if (sr === 44100) return mono;
-    const off = new OfflineAudioContext(1, Math.ceil((mono.length * 44100) / sr), 44100);
+  /** High-quality resample using the browser's own resampler (44.1 kHz for separation, 16 kHz for the piano model). */
+  async resampleTo44k(mono: Float32Array, sr: number) { return this.resampleTo(mono, sr, 44100); }
+  async resampleTo(mono: Float32Array, sr: number, target: number): Promise<Float32Array> {
+    if (sr === target) return mono;
+    const off = new OfflineAudioContext(1, Math.ceil((mono.length * target) / sr), target);
     const b = off.createBuffer(1, mono.length, sr);
     b.copyToChannel(mono as Float32Array<ArrayBuffer>, 0);
     const src = off.createBufferSource(); src.buffer = b; src.connect(off.destination); src.start();
@@ -251,6 +252,22 @@ export class AudioEngine {
       try { return await this.runSeparation(pcm44k, 'webgpu', onProgress); } catch (e) { console.warn('GPU separation failed, using CPU', e); }
     }
     return this.runSeparation(pcm44k, 'wasm', onProgress);
+  }
+
+  /** Piano-specialist transcription (16 kHz mono in). Rejects if the model file is missing. */
+  transcribePiano(pcm16k: Float32Array, onProgress?: (p: number) => void): Promise<{ midi: number; start: number; end: number; velocity: number }[]> {
+    return new Promise((resolve, reject) => {
+      const w = new Worker(new URL('./piano/piano.worker.ts', import.meta.url), { type: 'module' });
+      w.onmessage = (e: MessageEvent) => {
+        const m = e.data;
+        if (m.type === 'progress') onProgress?.(m.p);
+        else if (m.type === 'done') { w.terminate(); resolve(m.notes); }
+        else if (m.type === 'error') { w.terminate(); reject(new Error(m.message)); }
+      };
+      w.onerror = (e) => { w.terminate(); reject(new Error(e.message || 'Piano worker crashed')); };
+      const copy = pcm16k.slice();
+      w.postMessage({ type: 'transcribe', pcm16k: copy, modelUrl: this.baseUrl('models/piano/piano_note.onnx'), ortBase: this.baseUrl('ort/') }, [copy.buffer]);
+    });
   }
 
   /** Neural transcription of a PCM buffer in a throw-away worker. Times are seconds from the start of `mono`. */

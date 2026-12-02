@@ -18,6 +18,12 @@ Browser dev mode: `npm run dev` → http://localhost:5173. Tests: `npm test`.
 In the desktop app, **Capture audio** records *all system audio* (WASAPI loopback) with no picker: play Spotify, click Capture, and you keep
 hearing it on your headphones while ChordLab transcribes it.
 
+## Piano specialist engine
+For solo piano, choose **Input ⚙ → Song mode transcription engine → Piano specialist**. It runs the model from Kong et al.,
+*High-resolution Piano Transcription with Pedals by Regressing Onsets and Offsets Times* (arXiv:2010.01815), whose pretrained weights
+(CC-BY-4.0, https://doi.org/10.5281/zenodo.4034264) are converted to ONNX unmodified by `scripts/export_piano_model.py` during the build.
+On the synthetic chord/arpeggio test it found 20/20 notes with no extra notes and onsets within ~20 ms.
+
 ## Three engines (header toggle)
 | Mode | Use it for | Delay | Output |
 |---|---|---|---|

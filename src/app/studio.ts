@@ -276,6 +276,24 @@ export async function analyseSong(mono: Float32Array, sr: number, label: string,
   if (analysing) return flash('Already analysing — please wait.');
   analysing = true;
   try {
+    if (useAudio.getState().engine === 'piano') {
+      try {
+        flash('Preparing audio…', 120000);
+        const pcm16 = await audioEngine.resampleTo(mono, sr, 16000);
+        const pn = await audioEngine.transcribePiano(pcm16, (p) => flash(`Transcribing piano… ${Math.round(p * 100)}%`, 900000));
+        const bpmP = proj().bpm;
+        proj().checkpoint();
+        proj().addNotes(pn.map((n) => {
+          const start = baseBeat + (n.start * bpmP) / 60, duration = Math.max(0.03, ((n.end - n.start) * bpmP) / 60);
+          return { midi: n.midi, start, duration, velocity: n.velocity, rawStart: start, rawDuration: duration, track: 'music' as const };
+        }));
+        flash(`Done: ${pn.length} piano notes from ${label}.`, 9000);
+        return;
+      } catch (e) {
+        flash(`Piano model unavailable (${e instanceof Error ? e.message : e}). Using the general engine instead.`, 9000);
+        await new Promise((r) => setTimeout(r, 1500));
+      }
+    }
     let music = mono, voice: Float32Array | null = null, rate = sr;
     if (removeVoice) {
       try {
